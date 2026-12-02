@@ -33,14 +33,6 @@
   height: var(--icon-md);
 }
 
-.toggle:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--foreground) 8%, transparent);
-}
-
-.toggle:active:not(:disabled) {
-  background: color-mix(in oklch, var(--foreground) 12%, transparent);
-}
-
 .toggle:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -49,4 +41,12 @@
 .toggle:disabled {
   cursor: not-allowed;
   opacity: 0.38;
+}
+
+.toggle:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--foreground) 8%, transparent);
+}
+
+.toggle:active:not(:disabled) {
+  background: color-mix(in oklch, var(--foreground) 12%, transparent);
 }

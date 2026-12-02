@@ -113,16 +113,16 @@
   cursor: grab;
 }
 
-.root[data-show-y="true"] .thumb-y,
-.root[data-show-x="true"] .thumb-x {
-  opacity: 1;
-}
-
 .thumb-y:hover,
 .thumb-x:hover,
 .root[data-dragging-y="true"] .thumb-y,
 .root[data-dragging-x="true"] .thumb-x {
   background: var(--scrollbar-thumb-hover);
+}
+
+.root[data-show-y="true"] .thumb-y,
+.root[data-show-x="true"] .thumb-x {
+  opacity: 1;
 }
 
 .root[data-dragging-y="true"] .thumb-y,

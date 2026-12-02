@@ -22,11 +22,6 @@
   text-align: center;
 }
 
-.weekdays span:nth-child(6),
-.weekdays span:nth-child(7) {
-  color: var(--growth);
-}
-
 .days {
   gap: 2px;
 }
@@ -154,6 +149,11 @@
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
+}
+
+.weekdays span:nth-child(6),
+.weekdays span:nth-child(7) {
+  color: var(--growth);
 }
 
 .year-grid {

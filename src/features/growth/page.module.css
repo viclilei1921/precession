@@ -97,12 +97,6 @@
   border-radius: var(--radius-lg);
 }
 
-.hero:hover,
-.card:hover,
-.person:hover {
-  border-color: color-mix(in oklch, var(--foreground) 24%, var(--border));
-}
-
 .hero {
   display: grid;
   grid-template-columns: 3.25rem minmax(0, 1fr);
@@ -212,6 +206,12 @@
 
 .card[data-photo="true"] {
   grid-template-columns: 3.25rem minmax(0, 1fr) 4.5rem;
+}
+
+.hero:hover,
+.card:hover,
+.person:hover {
+  border-color: color-mix(in oklch, var(--foreground) 24%, var(--border));
 }
 
 .thumb {

@@ -98,6 +98,29 @@
   border-radius: var(--radius-sm);
 }
 
+.add,
+.new-list input {
+  width: 100%;
+}
+
+.add {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  color: var(--muted-foreground);
+  text-align: left;
+  border-radius: var(--radius-sm);
+}
+
+.add svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
 .row:hover,
 .row:focus-within,
 .add:hover {
@@ -137,29 +160,6 @@
 .count {
   font-size: var(--text-sm);
   color: var(--muted-foreground);
-}
-
-.add,
-.new-list input {
-  width: 100%;
-}
-
-.add {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  justify-content: flex-start;
-  min-height: 36px;
-  padding: 0 var(--space-2);
-  color: var(--muted-foreground);
-  text-align: left;
-  border-radius: var(--radius-sm);
-}
-
-.add svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
 }
 
 .form {

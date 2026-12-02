@@ -118,6 +118,7 @@ impl super::Platform for Windows {
 /// `zoomHotkeysEnabled` 上（两个都是导航级设置，中途改动要等下次导航），所以
 /// tauri.conf.json 里必须保持 true——否则捏合在首次加载就被关死，运行时救不回来。
 /// 页面 wheel 捕获阶段 preventDefault，浏览器级缩放实际到不了页面。
+/// `browserAcceleratorKeys` 另关 F5、Ctrl+R、Ctrl+F、Ctrl+P，和缩放开关无关。
 /// 这里每次页面加载幂等重申 IsPinchZoomEnabled，兜住配置缺失的情形。
 #[cfg(target_os = "windows")]
 fn allow_pinch_gesture(webview: &tauri::Webview) {

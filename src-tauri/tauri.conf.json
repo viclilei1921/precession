@@ -19,7 +19,8 @@
         "minHeight": 700,
         "decorations": false,
         "shadow": true,
-        "zoomHotkeysEnabled": true
+        "zoomHotkeysEnabled": true,
+        "browserAcceleratorKeys": false
       }
     ],
     "security": {
