@@ -17,9 +17,6 @@ use super::service;
 /// # 错误
 /// 函数体始终返回 `Ok`，不会产生 `Err`
 ///
-/// # Panics
-/// 不会主动 panic
-///
 /// # 示例
 /// ```ignore
 /// let versions = app_versions(app).await?;

@@ -9,14 +9,6 @@ pub fn set_app_locale(app: tauri::AppHandle, language: String) {
 ///
 /// # 返回值
 /// 汇总版本、文件、数据库、档案、成员、标签、地点、媒体、任务、计划、日记、成长、书架、时间线和日历命令的处理函数
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// let handler = handler();
-/// ```
 pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
   tauri::generate_handler![
     set_app_locale,
