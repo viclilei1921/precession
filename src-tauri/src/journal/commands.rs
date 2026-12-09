@@ -1,7 +1,7 @@
 use tauri::State;
 use zeroize::Zeroize;
 
-use super::dto::{JournalCitation, JournalEntry, JournalEntryInput, JournalLink};
+use super::dto::{JournalEntry, JournalEntryInput, JournalLink};
 use super::error::JournalError;
 use super::service;
 use crate::db::state::DbState;
@@ -218,86 +218,6 @@ pub async fn journal_link_create(
 #[tauri::command]
 pub async fn journal_link_delete(state: State<'_, DbState>, id: String) -> Result<(), JournalError> {
   service::link_delete(&state, id.as_str())
-}
-
-/// 列出手记的书摘引用
-///
-/// # 参数
-/// - `state`: 数据库状态
-/// - `entry_id`: 手记主键
-///
-/// # 返回值
-/// 返回书摘引用列表
-///
-/// # 错误
-/// 查询失败时返回对应错误
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// let citations = journal_citation_list(state, entry_id).await?;
-/// ```
-#[tauri::command]
-pub async fn journal_citation_list(
-  state: State<'_, DbState>,
-  entry_id: String,
-) -> Result<Vec<JournalCitation>, JournalError> {
-  service::citation_list(&state, entry_id.as_str())
-}
-
-/// 创建书摘引用
-///
-/// # 参数
-/// - `state`: 数据库状态
-/// - `entry_id`: 手记主键
-/// - `book_note_id`: 书摘主键
-///
-/// # 返回值
-/// 返回新建的引用
-///
-/// # 错误
-/// 写入失败时返回对应错误
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// let citation = journal_citation_create(state, entry_id, book_note_id).await?;
-/// ```
-#[tauri::command]
-pub async fn journal_citation_create(
-  state: State<'_, DbState>,
-  entry_id: String,
-  book_note_id: String,
-) -> Result<JournalCitation, JournalError> {
-  service::citation_create(&state, entry_id.as_str(), book_note_id.as_str())
-}
-
-/// 按主键删除书摘引用
-///
-/// # 参数
-/// - `state`: 数据库状态
-/// - `id`: 引用主键
-///
-/// # 返回值
-/// 成功时返回空
-///
-/// # 错误
-/// 删除失败时返回对应错误
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// journal_citation_delete(state, id).await?;
-/// ```
-#[tauri::command]
-pub async fn journal_citation_delete(state: State<'_, DbState>, id: String) -> Result<(), JournalError> {
-  service::citation_delete(&state, id.as_str())
 }
 
 /// 提交加密到阻塞线程，并在任务里清掉密码

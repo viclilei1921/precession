@@ -30,7 +30,7 @@ use std::fs;
 use rusqlite::Connection;
 use zeroize::Zeroizing;
 
-use super::constants::{DB_DEVICE_WRAP_TMP, DB_HEADER_TMP, PROBE_KEY, PROBE_VALUE};
+use super::constants::{DB_HEADER_TMP, PROBE_KEY, PROBE_VALUE};
 use super::error::DbError;
 use super::state::DbState;
 use crate::crypto::header::KeyHeader;
@@ -162,32 +162,6 @@ pub fn open_db(path: &std::path::Path, dek: &[u8; 32]) -> Result<Connection, DbE
 pub fn read_header(path: &std::path::Path) -> Result<KeyHeader, DbError> {
   let raw = fs::read_to_string(path).map_err(|_| DbError::Io)?;
   Ok(KeyHeader::from_json(&raw)?)
-}
-
-/// 先写临时文件再改名，替换设备槽密文
-///
-/// # 参数
-/// - `state`: 数据库路径
-/// - `bytes`: `device.wrap` 的全部字节
-///
-/// # 返回值
-/// 成功时不返回数据
-///
-/// # 错误
-/// 写临时文件或改名失败时返回 `Io`
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// write_device_wrap_atomic(state, bytes)?;
-/// ```
-pub fn write_device_wrap_atomic(state: &DbState, bytes: &[u8]) -> Result<(), DbError> {
-  let tmp = state.dir.join(DB_DEVICE_WRAP_TMP);
-  fs::write(&tmp, bytes).map_err(|_| DbError::Io)?;
-  fs::rename(&tmp, &state.device_wrap).map_err(|_| DbError::Io)?;
-  Ok(())
 }
 
 /// 先写临时文件再改名，替换密钥头

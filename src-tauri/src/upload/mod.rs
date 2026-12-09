@@ -18,7 +18,9 @@ mod storage;
 pub(crate) use service::{attach, delete, list};
 
 pub(crate) use constants::{KIND_IMAGE, KIND_VIDEO, KINDS, TMP_DIR, UPLOAD_DIR};
-pub(crate) use storage::{clear_tmp, commit_guard, ext_of, on_open, rel_path, resolve, sweep_later, tmp_path};
+pub(crate) use storage::{
+  clear_tmp, commit_guard, ext_of, on_open, owner_rel, resolve, resolve_at, sweep_later, tmp_path,
+};
 
 use rusqlite::Connection;
 

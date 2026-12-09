@@ -54,7 +54,7 @@ export async function pickFiles(options: { multiple?: boolean; extensions?: stri
 }
 
 /** Android 选择器会返回 content 或 file 地址，要先收成本地文件。 */
-function needsMaterialize(path: string) {
+export function needsMaterialize(path: string) {
   return /^content:/i.test(path) || /^file:/i.test(path);
 }
 

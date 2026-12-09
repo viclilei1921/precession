@@ -3,7 +3,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
-use super::dto::{JournalCitation, JournalEntry, JournalEntryInput, JournalLink};
+use super::dto::{JournalEntry, JournalEntryInput, JournalLink};
 use super::error::JournalError;
 use super::repository;
 use crate::db::state::DbState;
@@ -210,76 +210,6 @@ pub fn link_create(db: &DbState, from_id: &str, to_id: &str, kind: &str) -> Resu
 /// ```
 pub fn link_delete(db: &DbState, id: &str) -> Result<(), JournalError> {
   db.with_conn(|conn| repository::link_delete(conn, id))
-}
-
-/// 列出手记的书摘引用
-///
-/// # 参数
-/// - `db`: 数据库状态
-/// - `entry_id`: 手记主键
-///
-/// # 返回值
-/// 返回书摘引用列表
-///
-/// # 错误
-/// 连接或查询失败时返回对应错误
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// let citations = citation_list(db, entry_id)?;
-/// ```
-pub fn citation_list(db: &DbState, entry_id: &str) -> Result<Vec<JournalCitation>, JournalError> {
-  db.with_conn(|conn| repository::citation_list(conn, entry_id))
-}
-
-/// 创建书摘引用
-///
-/// # 参数
-/// - `db`: 数据库状态
-/// - `entry_id`: 手记主键
-/// - `book_note_id`: 书摘主键
-///
-/// # 返回值
-/// 返回新建的引用
-///
-/// # 错误
-/// 连接或写入失败时返回对应错误
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// let citation = citation_create(db, entry_id, book_note_id)?;
-/// ```
-pub fn citation_create(db: &DbState, entry_id: &str, book_note_id: &str) -> Result<JournalCitation, JournalError> {
-  db.with_conn(|conn| repository::citation_create(conn, entry_id, book_note_id))
-}
-
-/// 删除书摘引用
-///
-/// # 参数
-/// - `db`: 数据库状态
-/// - `id`: 引用主键
-///
-/// # 返回值
-/// 成功时返回空
-///
-/// # 错误
-/// 连接或删除失败时返回对应错误
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// citation_delete(db, id)?;
-/// ```
-pub fn citation_delete(db: &DbState, id: &str) -> Result<(), JournalError> {
-  db.with_conn(|conn| repository::citation_delete(conn, id))
 }
 
 /// 用密码加密正文并编码成 Base64

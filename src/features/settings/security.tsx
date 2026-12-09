@@ -1,15 +1,16 @@
 import { ArrowRightIcon, CopyIcon, DownloadSimpleIcon, ShieldCheckIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { archiveExport, archiveImport, pickArchiveOpen, pickArchiveSave } from '@/bridge/archive';
+import { archiveExport, archiveImport, pickArchiveOpen, pickArchiveSave, type ArchiveScope } from '@/bridge/archive';
 import { dbStatus } from '@/bridge/db';
 import { Button } from '@/components/button';
 import { IconButton } from '@/components/button/icon';
 import { LinkButton } from '@/components/button/link';
 import { Card } from '@/components/card';
 import { Modal } from '@/components/modal';
-import { DeviceUnlock, LockArchive } from '@/features/lock';
+import { LockArchive } from '@/features/lock';
+import { VaultGate } from '@/layout/lock';
 import { archiveInfoQuery } from '@/query/archive/query';
 import { queryClient } from '@/query/client';
 import { PATH } from '@/router/path';
@@ -27,10 +28,13 @@ type SecuritySectionProps = {
 export function SecuritySection({ onNotice }: SecuritySectionProps) {
   const { t } = useTranslation('settings');
   const setDbStatus = useAppStore((state) => state.setDbStatus);
-  const info = useQuery(archiveInfoQuery);
+  const unlocked = useAppStore((state) => Boolean(state.dbStatus?.unlocked));
+  const info = useQuery({ ...archiveInfoQuery, enabled: unlocked });
   const [busy, setBusy] = useState<'export' | 'import' | ''>('');
   const [pending, setPending] = useState('');
+  const [importScope, setImportScope] = useState<ArchiveScope>('vault');
   const [error, setError] = useState('');
+  const [prompt, setPrompt] = useState<null | { action: 'export' | 'import'; scope?: ArchiveScope }>(null);
 
   const fileHint = info.data
     ? t('security.fileRow.hintFormat', { count: info.data.fileCount, size: formatBytes(info.data.fileBytes) })
@@ -50,7 +54,21 @@ export function SecuritySection({ onNotice }: SecuritySectionProps) {
     }
   }
 
-  async function onExport() {
+  useEffect(() => {
+    if (!prompt?.scope || !unlocked) {
+      return;
+    }
+    const scope = prompt.scope;
+    const action = prompt.action;
+    setPrompt(null);
+    if (action === 'export') {
+      void onExport(scope);
+    } else {
+      void chooseImport(scope);
+    }
+  }, [prompt, unlocked]);
+
+  async function onExport(scope: ArchiveScope) {
     setError('');
     const path = await pickArchiveSave();
     if (!path) {
@@ -58,7 +76,7 @@ export function SecuritySection({ onNotice }: SecuritySectionProps) {
     }
     setBusy('export');
     try {
-      const packed = await archiveExport(path);
+      const packed = await archiveExport(path, scope);
       const name = packed.path.split(/[/\\]/).pop() || t('security.defaultArchiveName');
       onNotice(t('security.noticeExported', { name, size: formatBytes(packed.bytes) }));
     } catch (err) {
@@ -68,10 +86,11 @@ export function SecuritySection({ onNotice }: SecuritySectionProps) {
     }
   }
 
-  async function chooseImport() {
+  async function chooseImport(scope: ArchiveScope) {
     setError('');
     const path = await pickArchiveOpen();
     if (path) {
+      setImportScope(scope);
       setPending(path);
     }
   }
@@ -83,7 +102,7 @@ export function SecuritySection({ onNotice }: SecuritySectionProps) {
     setBusy('import');
     setError('');
     try {
-      await archiveImport(pending);
+      await archiveImport(pending, importScope);
       queryClient.clear();
       setDbStatus(await dbStatus());
     } catch (err) {
@@ -103,7 +122,6 @@ export function SecuritySection({ onNotice }: SecuritySectionProps) {
       />
       <div className={styles.rows}>
         <LockArchive />
-        <DeviceUnlock />
         <SettingRow title={t('security.fileRow.title')} hint={fileHint}>
           <LinkButton to={PATH.files} variant="text">
             {t('security.fileRow.open')}
@@ -111,11 +129,11 @@ export function SecuritySection({ onNotice }: SecuritySectionProps) {
           </LinkButton>
         </SettingRow>
         <SettingRow title={t('security.ioRow.title')} hint={t('security.ioRow.hint')}>
-          <Button variant="outlined" disabled={busy !== ''} onClick={() => void onExport()}>
+          <Button variant="outlined" disabled={busy !== ''} onClick={() => setPrompt({ action: 'export' })}>
             <DownloadSimpleIcon weight="regular" />
             {busy === 'export' ? t('security.ioRow.exporting') : t('security.ioRow.export')}
           </Button>
-          <Button variant="outlined" disabled={busy !== ''} onClick={() => void chooseImport()}>
+          <Button variant="outlined" disabled={busy !== ''} onClick={() => setPrompt({ action: 'import' })}>
             <UploadSimpleIcon weight="regular" />
             {busy === 'import' ? t('security.ioRow.importing') : t('security.ioRow.import')}
           </Button>
@@ -141,6 +159,25 @@ export function SecuritySection({ onNotice }: SecuritySectionProps) {
       </div>
       {info.error ? <p className={styles.error}>{errorMessage(info.error)}</p> : null}
       {!pending && error ? <p className={styles.error}>{error}</p> : null}
+      {prompt ? (
+        <Modal title={t('security.scope.title')} onClose={() => setPrompt(null)}>
+          {prompt.scope && !unlocked ? (
+            <VaultGate>{null}</VaultGate>
+          ) : (
+            <div className={styles.dialogActions}>
+              <Button
+                variant="outlined"
+                onClick={() => setPrompt({ action: prompt.action, scope: 'vault' })}
+              >
+                {t('security.scope.vault')}
+              </Button>
+              <Button onClick={() => setPrompt({ action: prompt.action, scope: 'all' })}>
+                {t('security.scope.all')}
+              </Button>
+            </div>
+          )}
+        </Modal>
+      ) : null}
       {pending ? (
         <Modal
           title={t('security.importModal.title')}

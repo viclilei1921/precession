@@ -21,6 +21,6 @@
     "shell:default",
     "os:default",
     "dialog:default",
-    "store:default"
+    "fs:default"
   ]
 }

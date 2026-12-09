@@ -1,5 +1,4 @@
 use std::{
-  fs,
   path::PathBuf,
   sync::{Arc, Mutex},
 };
@@ -7,12 +6,11 @@ use std::{
 use rusqlite::Connection;
 use zeroize::Zeroizing;
 
-use super::constants::{DATA_DIR, DB_DEVICE_WRAP, DB_DEVICE_WRAP_TMP, DB_DIR, DB_HEADER, DB_SQLITE, DB_USER_LOCK};
+use super::constants::{DATA_DIR, DB_DIR, DB_HEADER, DB_SQLITE};
 use super::dto::DbStatus;
 use super::error::DbError;
-use super::storage::{create_db, open_db, read_header, remove_create_artifacts, write_device_wrap_atomic};
+use super::storage::{create_db, open_db, read_header, remove_create_artifacts};
 use crate::crypto::dek::{open_dek, platform_kdf_params, random_dek, seal_dek};
-use crate::crypto::device::{self, DeviceSlot};
 
 /// 业务模块 schema 迁移
 ///
@@ -50,9 +48,7 @@ struct Session {
 /// - `dir`: 数据库目录
 /// - `sqlite`: 数据库文件
 /// - `header`: 数据库头文件
-/// - `device_wrap`: 设备槽密文
 /// - `session`: 数据库会话
-/// - `device`: 系统密钥库。测试可以换成内存假槽。
 /// - `migrators`: 各业务模块的建表 / 迁移。`Clone` 只复制函数指针。
 /// - `open_hooks`: 打开数据库后要执行的钩子。`Clone` 只复制函数指针。
 ///
@@ -66,12 +62,8 @@ pub struct DbState {
   pub sqlite: PathBuf,
   /// 数据库头文件
   pub header: PathBuf,
-  /// 设备槽密文
-  pub device_wrap: PathBuf,
   /// 数据库会话
   session: Arc<Mutex<Option<Session>>>,
-  /// 系统密钥库。测试可以换成内存假槽。
-  device: Arc<dyn DeviceSlot>,
   /// 各业务模块的建表 / 迁移。`Clone` 只复制函数指针。
   migrators: Vec<SchemaMigrator>,
   /// 打开数据库后要执行的钩子。`Clone` 只复制函数指针。
@@ -102,34 +94,11 @@ impl DbState {
     Self {
       sqlite: dir.join(DB_SQLITE),
       header: dir.join(DB_HEADER),
-      device_wrap: dir.join(DB_DEVICE_WRAP),
       dir,
       session: Arc::new(Mutex::new(None)),
-      device: device::platform_slot(),
       migrators: Vec::new(),
       open_hooks: Vec::new(),
     }
-  }
-
-  /// 换上给定的设备槽
-  ///
-  /// # 参数
-  /// - `device`: 系统密钥库或测试用槽
-  ///
-  /// # 返回值
-  /// 换槽后的句柄
-  ///
-  /// # Panics
-  /// 不会主动 panic
-  ///
-  /// # 示例
-  /// ```ignore
-  /// let state = state.with_device(device);
-  /// ```
-  #[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
-  pub fn with_device(mut self, device: Arc<dyn DeviceSlot>) -> Self {
-    self.device = device;
-    self
   }
 
   /// 换上给定的业务表迁移列表
@@ -231,46 +200,8 @@ impl DbState {
   /// ```
   pub fn status(&self) -> DbStatus {
     let exists = self.sqlite.exists() || self.header.exists();
-
     let unlocked = self.session.lock().unwrap().is_some();
-    let device_unlock = self.device_wrap.exists();
-    let user_locked = self.user_lock_path().exists();
-
-    DbStatus { exists, unlocked, device_unlock, user_locked }
-  }
-
-  /// 返回用户锁定标记的路径
-  ///
-  /// # 返回值
-  /// 数据库目录下的 `user.lock` 路径
-  ///
-  /// # Panics
-  /// 不会主动 panic
-  ///
-  /// # 示例
-  /// ```ignore
-  /// let path = state.user_lock_path();
-  /// ```
-  fn user_lock_path(&self) -> PathBuf {
-    self.dir.join(DB_USER_LOCK)
-  }
-
-  /// 删除用户锁定标记文件
-  ///
-  /// 删除失败时忽略错误。
-  ///
-  /// # 返回值
-  /// 不返回数据
-  ///
-  /// # Panics
-  /// 不会主动 panic
-  ///
-  /// # 示例
-  /// ```ignore
-  /// state.clear_user_lock();
-  /// ```
-  fn clear_user_lock(&self) {
-    let _ = fs::remove_file(self.user_lock_path());
+    DbStatus { exists, unlocked }
   }
 
   /// 校验密码后创建加密库并留下解锁会话
@@ -305,10 +236,6 @@ impl DbState {
     if exists || unlocked {
       return Err(DbError::AlreadyExists);
     }
-
-    let _ = fs::remove_file(&self.device_wrap);
-    let _ = fs::remove_file(self.dir.join(DB_DEVICE_WRAP_TMP));
-    self.clear_user_lock();
 
     let dek = random_dek()?;
     let kdf = platform_kdf_params();
@@ -372,131 +299,8 @@ impl DbState {
     self.apply_migrators(&conn)?;
 
     *self.session.lock().unwrap() = Some(Session { dek, conn });
-    self.clear_user_lock();
     self.run_open_hooks();
 
-    Ok(())
-  }
-
-  /// 核对密码后把会话里的 DEK 登记进设备槽
-  ///
-  /// 写入 `device.wrap` 失败时会调用 `forget`。
-  ///
-  /// # 参数
-  /// - `password`: 档案密码
-  ///
-  /// # 返回值
-  /// 成功时不返回数据
-  ///
-  /// # 错误
-  /// - 密码为空返回 `PasswordEmpty`，短于 8 个字符返回 `PasswordTooShort`
-  /// - 没有会话时返回 `Locked`
-  /// - 读头或解 DEK 失败时传出对应的 `DbError`
-  /// - 解开的 DEK 与会话里的不一致时返回 `Corrupt`
-  /// - 登记或原子写入失败时返回对应的 `DbError`
-  ///
-  /// # Panics
-  /// `session` 互斥锁中毒时，`lock().unwrap()` 会 panic
-  ///
-  /// # 示例
-  /// ```ignore
-  /// state.enable_device(password)?;
-  /// ```
-  pub fn enable_device(&self, password: &str) -> Result<(), DbError> {
-    check_password(password)?;
-
-    let session_dek = {
-      let guard = self.session.lock().unwrap();
-      match &*guard {
-        Some(session) => session.dek.clone(),
-        None => return Err(DbError::Locked),
-      }
-    };
-
-    let header = read_header(&self.header)?;
-    let opened = open_dek(password, &header)?;
-    if opened.as_ref() != session_dek.as_ref() {
-      return Err(DbError::Corrupt);
-    }
-
-    let blob = self.device.enroll(&session_dek)?;
-    if let Err(err) = write_device_wrap_atomic(self, &blob) {
-      let _ = self.device.forget();
-      return Err(err);
-    }
-    tauri_plugin_log::log::info!("device unlock enabled");
-    Ok(())
-  }
-
-  /// 用设备槽解开数据库
-  ///
-  /// 有用户锁定标记时先调用 `confirm`。成功后清掉该标记。
-  ///
-  /// # 返回值
-  /// 成功时不返回数据，并把连接放进会话
-  ///
-  /// # 错误
-  /// - 库文件和头文件都不存在时返回 `NotFound`
-  /// - 会话已经解锁时返回 `AlreadyUnlocked`
-  /// - 没有 `device.wrap` 时返回 `DeviceInvalid`
-  /// - 系统验证、读取密文、打开设备槽、打开库或迁移失败时传出对应的 `DbError`
-  /// - 读 `device.wrap` 失败时返回 `Io`
-  ///
-  /// # Panics
-  /// `session` 互斥锁中毒时，`lock().unwrap()` 会 panic
-  ///
-  /// # 示例
-  /// ```ignore
-  /// state.unlock_device()?;
-  /// ```
-  pub fn unlock_device(&self) -> Result<(), DbError> {
-    let DbStatus { exists, unlocked, user_locked, .. } = self.status();
-    if !exists {
-      return Err(DbError::NotFound);
-    }
-    if unlocked {
-      return Err(DbError::AlreadyUnlocked);
-    }
-    if !self.device_wrap.exists() {
-      return Err(DbError::DeviceInvalid);
-    }
-    if user_locked {
-      self.device.confirm()?;
-    }
-
-    let blob = fs::read(&self.device_wrap).map_err(|_| DbError::Io)?;
-    let dek = self.device.open(&blob)?;
-    let conn = open_db(&self.sqlite, &dek)?;
-    self.apply_migrators(&conn)?;
-    *self.session.lock().unwrap() = Some(Session { dek, conn });
-    self.clear_user_lock();
-    self.run_open_hooks();
-    tauri_plugin_log::log::info!("db unlocked with device slot");
-    Ok(())
-  }
-
-  /// 删掉系统里的设备密钥和设备槽文件
-  ///
-  /// 正式文件和临时文件删除失败时忽略错误。
-  ///
-  /// # 返回值
-  /// 成功时不返回数据
-  ///
-  /// # 错误
-  /// `forget` 失败时把 `DeviceError` 转成 `DbError` 返回
-  ///
-  /// # Panics
-  /// 不会主动 panic
-  ///
-  /// # 示例
-  /// ```ignore
-  /// state.disable_device()?;
-  /// ```
-  pub fn disable_device(&self) -> Result<(), DbError> {
-    self.device.forget()?;
-    let _ = fs::remove_file(&self.device_wrap);
-    let _ = fs::remove_file(self.dir.join(DB_DEVICE_WRAP_TMP));
-    tauri_plugin_log::log::info!("device unlock disabled");
     Ok(())
   }
 
@@ -578,8 +382,6 @@ impl DbState {
   /// ```
   pub fn lock(&self) -> Result<(), DbError> {
     self.release_session();
-    fs::create_dir_all(&self.dir).map_err(|_| DbError::Io)?;
-    fs::write(self.user_lock_path(), b"1").map_err(|_| DbError::Io)?;
     Ok(())
   }
 
@@ -680,55 +482,16 @@ fn check_new_password(password: &str, password_confirm: &str) -> Result<(), DbEr
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::crypto::device::MemorySlot;
-
-  fn setup() -> (tempfile::TempDir, DbState, Arc<MemorySlot>) {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let slot = Arc::new(MemorySlot::new());
-    let db = DbState::new(dir.path().to_path_buf()).with_device(slot.clone());
-    db.create("test-password-123", "test-password-123").expect("create db");
-    (dir, db, slot)
-  }
 
   #[test]
-  fn device_slot_requires_password_and_round_trips() {
-    let (dir, db, slot) = setup();
-    assert!(!db.status().device_unlock);
-
-    assert!(matches!(db.enable_device("wrong-password"), Err(DbError::WrongPassword)));
-    assert!(!db.status().device_unlock);
-
-    db.enable_device("test-password-123").expect("enable");
-    assert!(db.status().device_unlock);
-
-    let blob = fs::read(&db.device_wrap).expect("read wrap");
-    assert!(matches!(
-      MemorySlot::new().open(&blob),
-      Err(crate::crypto::device::DeviceError::Invalid)
-    ));
-
+  fn lock_clears_session_until_password() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db = DbState::new(dir.path().to_path_buf());
+    db.create("test-password-123", "test-password-123").expect("create db");
+    assert!(db.status().unlocked);
     db.lock().expect("lock");
     assert!(!db.status().unlocked);
-    assert!(db.status().user_locked);
-    assert!(matches!(db.enable_device("test-password-123"), Err(DbError::Locked)));
-
-    let restarted = DbState::new(dir.path().to_path_buf()).with_device(slot.clone());
-    assert!(restarted.status().user_locked);
-    assert!(!restarted.status().unlocked);
-
-    db.unlock_device().expect("unlock device");
+    db.unlock("test-password-123").expect("unlock");
     assert!(db.status().unlocked);
-    assert!(!db.status().user_locked);
-
-    db.disable_device().expect("disable");
-    assert!(!db.status().device_unlock);
-    assert!(slot.open(&blob).is_err());
-
-    db.lock().expect("lock");
-    assert!(matches!(db.unlock_device(), Err(DbError::DeviceInvalid)));
-    assert!(db.status().user_locked);
-    db.unlock("test-password-123").expect("password still works");
-    assert!(db.status().unlocked);
-    assert!(!db.status().user_locked);
   }
 }

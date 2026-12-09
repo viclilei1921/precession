@@ -31,12 +31,11 @@ import { errorMessage } from '@/utils/error';
 import styles from '../entry.module.css';
 import { useJournalNames } from '../names';
 import { journalDate } from '../text';
-import { Citations } from './citations';
 import { MetaChips } from './meta-chips';
 import { Promote } from './promote';
 import { Seal } from './seal';
 
-type Panel = 'date' | 'seal' | 'place' | 'tag' | 'cite' | 'member';
+type Panel = 'date' | 'seal' | 'place' | 'tag' | 'member';
 
 function AddToggle({ label, open, onClick }: { label: string; open: boolean; onClick: () => void }) {
   const { t } = useTranslation('journal');
@@ -321,19 +320,6 @@ export function JournalEditor({ entry, kind, onClose, onSaved, onDeleted }: Jour
                 setTagIds((current) => (current.includes(tag.id) ? current : [...current, tag.id]));
               }}
             />
-          </section>
-          <section className={styles.group}>
-            <div className={styles.groupHead}>
-              <h2 className={styles.groupTitle}>{t('section.citation')}</h2>
-              {entry ? (
-                <AddToggle label={t('section.citation')} open={panel === 'cite'} onClick={() => toggle('cite')} />
-              ) : null}
-            </div>
-            {entry ? (
-              <Citations entryId={entry.id} adding={panel === 'cite'} onAdded={() => setPanel(null)} />
-            ) : (
-              <p className={styles.value}>{t('editor.citationAfterSave')}</p>
-            )}
           </section>
           <section className={styles.group}>
             <h2 className={styles.groupTitle}>{t('section.other')}</h2>

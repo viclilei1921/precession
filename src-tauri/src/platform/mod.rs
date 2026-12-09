@@ -17,9 +17,7 @@ pub(crate) mod windows_raw;
 #[cfg_attr(any(desktop, target_os = "android"), allow(dead_code))]
 mod unsupported;
 
-use tauri::{App, Webview, Window};
-
-use crate::db::state::DbState;
+use tauri::{Webview, Window};
 
 /// 当前平台的启动挂钩
 ///
@@ -44,27 +42,6 @@ pub(crate) trait Platform {
     builder
   }
 
-  /// 原样返回传入的数据库句柄
-  ///
-  /// # 参数
-  /// - `app`: 已启动的应用，默认实现不使用
-  /// - `db`: 数据库句柄
-  ///
-  /// # 返回值
-  /// 传入的 `db`
-  ///
-  /// # Panics
-  /// 不会主动 panic
-  ///
-  /// # 示例
-  /// ```ignore
-  /// let db = Platform::attach_device(app, db);
-  /// ```
-  fn attach_device(app: &App, db: DbState) -> DbState {
-    let _ = app;
-    db
-  }
-
   /// 忽略启动阶段的应用参数
   ///
   /// # 参数
@@ -80,7 +57,7 @@ pub(crate) trait Platform {
   /// ```ignore
   /// Platform::setup(app);
   /// ```
-  fn setup(app: &mut App) {
+  fn setup(app: &mut tauri::App) {
     let _ = app;
   }
 

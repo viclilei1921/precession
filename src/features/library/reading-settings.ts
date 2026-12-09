@@ -1,7 +1,6 @@
+import { readPreference, writePreference } from '@/bridge/preferences';
 import i18n from '@/i18n';
 import { useAppStore } from '@/store/app';
-
-const STORAGE_KEY = 'precession-reading-settings';
 
 export type ReaderTheme = 'system' | 'paper' | 'sepia' | 'night' | 'eye_green';
 export type ReaderFont = 'wenkai' | 'serif' | 'sans' | 'default';
@@ -96,11 +95,10 @@ function fallbackSettings(): ReadingSettings {
 
 export function loadReadingSettings(): ReadingSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
+    const parsed = readPreference<Partial<ReadingSettings>>('reading');
+    if (!parsed) {
       return fallbackSettings();
     }
-    const parsed = JSON.parse(raw) as Partial<ReadingSettings>;
     return {
       fontSize:
         typeof parsed.fontSize === 'number' && parsed.fontSize >= 16 && parsed.fontSize <= 40
@@ -124,7 +122,7 @@ export function loadReadingSettings(): ReadingSettings {
 }
 
 export function saveReadingSettings(settings: ReadingSettings) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  void writePreference('reading', settings);
 }
 
 export function fontFamilyCss(font: ReaderFont) {

@@ -3,10 +3,10 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::constants::{
-  CITATION_TABLE, ENTRY_TABLE, KIND_DIARY, KIND_SPARK, KIND_WRITING, LINK_SPARK_TO_WRITING, LINK_TABLE,
-  LINK_WRITING_TO_DIARY, SCHEMA_VERSION, SCHEMA_VERSION_KEY,
+  ENTRY_TABLE, KIND_DIARY, KIND_SPARK, KIND_WRITING, LINK_SPARK_TO_WRITING, LINK_TABLE, LINK_WRITING_TO_DIARY,
+  SCHEMA_VERSION, SCHEMA_VERSION_KEY,
 };
-use super::dto::{JournalCitation, JournalEntry, JournalEntryInput, JournalLink};
+use super::dto::{JournalEntry, JournalEntryInput, JournalLink};
 use super::error::JournalError;
 use crate::owner::Owner;
 use crate::utils::id::new_uuid_v4;
@@ -112,17 +112,12 @@ pub(super) fn ensure_schema(conn: &Connection) -> Result<(), JournalError> {
            to_id TEXT NOT NULL,
            kind TEXT NOT NULL,
            created_at INTEGER NOT NULL
-         );
-         CREATE TABLE IF NOT EXISTS journal_citation (
-           id TEXT PRIMARY KEY NOT NULL,
-           entry_id TEXT NOT NULL,
-           book_note_id TEXT NOT NULL,
-           created_at INTEGER NOT NULL
-         );
-         CREATE INDEX IF NOT EXISTS journal_citation_entry ON journal_citation(entry_id);
-         CREATE INDEX IF NOT EXISTS journal_citation_note ON journal_citation(book_note_id);",
+         );",
       )
       .map_err(|e| db_fail("journal migrate v1", e))?;
+  }
+  if current < 2 {
+    conn.execute_batch("DROP TABLE IF EXISTS journal_citation;").map_err(|e| db_fail("journal migrate v2", e))?;
   }
   if current < SCHEMA_VERSION {
     crate::db::schema::write_version(conn, SCHEMA_VERSION_KEY, SCHEMA_VERSION)
@@ -350,7 +345,6 @@ pub(super) fn delete(conn: &Connection, id: &str) -> Result<(), JournalError> {
   }
   tx.execute("DELETE FROM journal_link WHERE from_id = ?1 OR to_id = ?1", [id])
     .map_err(|e| db_fail("journal link", e))?;
-  tx.execute("DELETE FROM journal_citation WHERE entry_id = ?1", [id]).map_err(|e| db_fail("journal citation", e))?;
   clear_refs(&tx, id)?;
   tx.commit().map_err(|e| db_fail("journal delete commit", e))?;
   Ok(())
@@ -466,136 +460,6 @@ pub(super) fn link_delete(conn: &Connection, id: &str) -> Result<(), JournalErro
   if n == 0 {
     return Err(JournalError::NotFound);
   }
-  Ok(())
-}
-
-/// 按创建时间列出手记的书摘引用
-///
-/// # 参数
-/// - `conn`: 数据库连接
-/// - `entry_id`: 手记主键
-///
-/// # 返回值
-/// 返回书摘引用列表
-///
-/// # 错误
-/// 查询失败时返回 `JournalError::Internal`
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// let citations = citation_list(conn, entry_id)?;
-/// ```
-pub(super) fn citation_list(conn: &Connection, entry_id: &str) -> Result<Vec<JournalCitation>, JournalError> {
-  let sql = format!(
-    "SELECT id, entry_id, book_note_id, created_at FROM {CITATION_TABLE} WHERE entry_id = ?1 ORDER BY created_at"
-  );
-  let mut stmt = conn.prepare(&sql).map_err(|e| db_fail("journal citation list", e))?;
-  let rows = stmt
-    .query_map([entry_id], |row| {
-      Ok(JournalCitation { id: row.get(0)?, entry_id: row.get(1)?, book_note_id: row.get(2)?, created_at: row.get(3)? })
-    })
-    .map_err(|e| db_fail("journal citation list", e))?;
-  rows.collect::<Result<Vec<_>, _>>().map_err(|e| db_fail("journal citation list", e))
-}
-
-/// 确认手记和书摘存在后插入引用
-///
-/// # 参数
-/// - `conn`: 数据库连接
-/// - `entry_id`: 手记主键
-/// - `book_note_id`: 书摘主键
-///
-/// # 返回值
-/// 返回新建的引用
-///
-/// # 错误
-/// 手记不存在时返回 `NotFound`，书摘不存在时返回 `ReferencedMissing`，写入失败时返回 `Internal`
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// let citation = citation_create(conn, entry_id, book_note_id)?;
-/// ```
-pub(super) fn citation_create(
-  conn: &Connection,
-  entry_id: &str,
-  book_note_id: &str,
-) -> Result<JournalCitation, JournalError> {
-  if !exists(conn, entry_id).map_err(|e| db_fail("journal citation", e))? {
-    return Err(JournalError::NotFound);
-  }
-  let note = crate::library::note_exists(conn, book_note_id).map_err(|e| db_fail("journal citation", e))?;
-  if !note {
-    return Err(JournalError::ReferencedMissing);
-  }
-  let id = new_uuid_v4();
-  let now = now_unix_ms();
-  conn
-    .execute(
-      "INSERT INTO journal_citation (id, entry_id, book_note_id, created_at) VALUES (?1, ?2, ?3, ?4)",
-      params![id, entry_id, book_note_id, now],
-    )
-    .map_err(|e| db_fail("journal citation create", e))?;
-  Ok(JournalCitation { id, entry_id: entry_id.into(), book_note_id: book_note_id.into(), created_at: now })
-}
-
-/// 按主键硬删除书摘引用
-///
-/// # 参数
-/// - `conn`: 数据库连接
-/// - `id`: 引用主键
-///
-/// # 返回值
-/// 成功时返回空
-///
-/// # 错误
-/// 没有对应行时返回 `JournalError::NotFound`，删除失败时返回 `JournalError::Internal`
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// citation_delete(conn, id)?;
-/// ```
-pub(super) fn citation_delete(conn: &Connection, id: &str) -> Result<(), JournalError> {
-  let n = conn
-    .execute("DELETE FROM journal_citation WHERE id = ?1", [id])
-    .map_err(|e| db_fail("journal citation delete", e))?;
-  if n == 0 {
-    return Err(JournalError::NotFound);
-  }
-  Ok(())
-}
-
-/// 删除指向该书摘的全部引用
-///
-/// # 参数
-/// - `conn`: 数据库连接
-/// - `book_note_id`: 书摘主键
-///
-/// # 返回值
-/// 成功时返回空
-///
-/// # 错误
-/// 删除失败时返回 `JournalError::Internal`
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// clear_note(conn, book_note_id)?;
-/// ```
-pub(super) fn clear_note(conn: &Connection, book_note_id: &str) -> Result<(), JournalError> {
-  conn
-    .execute("DELETE FROM journal_citation WHERE book_note_id = ?1", [book_note_id])
-    .map_err(|e| db_fail("journal citation clear", e))?;
   Ok(())
 }
 

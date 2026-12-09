@@ -4,7 +4,7 @@ use super::dto::TimelineItem;
 use super::error::TimelineError;
 use crate::db::state::DbState;
 
-const KINDS: &[&str] = &["plan", "diary", "spark", "writing", "milestone", "moment", "excerpt", "note"];
+const KINDS: &[&str] = &["plan", "diary", "spark", "writing", "milestone", "moment"];
 
 /// 校验类型后按时间范围汇总时间线条目
 ///
@@ -112,20 +112,6 @@ pub(super) fn list_between(
         body: entry.body,
         locked: entry.locked,
         highlight: entry.highlight,
-      });
-    }
-  }
-
-  for note in crate::library::list_between(conn, from, to).map_err(|_| TimelineError::Internal)? {
-    if allow(&note.kind) {
-      items.push(TimelineItem {
-        id: note.id,
-        kind: note.kind,
-        occurred_at: note.occurred_at,
-        title: note.title,
-        body: note.body,
-        locked: note.locked,
-        highlight: note.highlight,
       });
     }
   }

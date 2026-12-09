@@ -7,6 +7,7 @@ use super::error::TaskError;
 use super::queue::TaskQueue;
 use super::service;
 use crate::db::state::DbState;
+use crate::open::OpenDb;
 
 /// 启动名为 `task-worker` 的后台线程并循环取任务
 ///
@@ -65,9 +66,10 @@ fn pump(app: &AppHandle) -> Result<(), TaskError> {
     let _ = app.emit(EVENT_TASK, &task);
   }
   let db = app.state::<DbState>().inner().clone();
+  let open = app.state::<OpenDb>().inner().clone();
   let id = ticket.id.clone();
   let app_emit = app.clone();
-  let result = service::run_job(app, &db, &ticket, &mut |progress, message| {
+  let result = service::run_job(app, &db, Some(&open), &ticket, &mut |progress, message| {
     if let Ok(Some(task)) = queue.note(&id, progress, message) {
       let _ = app_emit.emit(EVENT_TASK, &task);
     }

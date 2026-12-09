@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/components/button/icon';
 import { closeTopLayer } from '@/layout/mobile/back';
 import { router } from '@/router';
-import { useAppStore } from '@/store/app';
 import styles from './index.module.css';
 
 type HistoryNav = {
@@ -34,7 +33,6 @@ function readHistoryNav(): HistoryNav {
  */
 export function TitleBarHistory() {
   const { t } = useTranslation('layout');
-  const unlocked = useAppStore((state) => Boolean(state.dbStatus?.unlocked));
   const [nav, setNav] = useState(readHistoryNav);
 
   useEffect(() => {
@@ -61,13 +59,13 @@ export function TitleBarHistory() {
 
   return (
     <div className={styles.history}>
-      <IconButton label={t('titleBar.back')} size="compact" disabled={!unlocked} onClick={onBack}>
+      <IconButton label={t('titleBar.back')} size="compact" disabled={!nav.back} onClick={onBack}>
         <ArrowLeftIcon weight="regular" />
       </IconButton>
       <IconButton
         label={t('titleBar.forward')}
         size="compact"
-        disabled={!unlocked || !nav.forward}
+        disabled={!nav.forward}
         onClick={() => router.history.forward()}
       >
         <ArrowRightIcon weight="regular" />

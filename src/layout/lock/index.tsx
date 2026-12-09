@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dbStatus } from '@/bridge/db';
 import { useAppStore } from '@/store/app';
@@ -7,16 +7,34 @@ import { CreateView } from './create';
 import styles from './index.module.css';
 import { UnlockView } from './unlock';
 
-/** 解锁前的页面：加载状态、创建档案和解锁。 */
-export function LockView() {
+/** 启动时读一次档案状态。书库和设置不依赖它。 */
+export function BootDb() {
+  const setDbStatus = useAppStore((state) => state.setDbStatus);
+
+  useEffect(() => {
+    let cancelled = false;
+    dbStatus()
+      .then((next) => {
+        if (!cancelled) {
+          setDbStatus(next);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [setDbStatus]);
+
+  return null;
+}
+
+/** 挡住需要档案的页面。侧栏和标题栏仍在外面。 */
+export function VaultGate({ children }: { children: ReactNode }) {
   const { t } = useTranslation('lock');
   const status = useAppStore((state) => state.dbStatus);
   const setDbStatus = useAppStore((state) => state.setDbStatus);
-
-  /** 启动错误 */
   const [bootError, setBootError] = useState('');
 
-  /** 刷新数据库状态 */
   async function refresh() {
     const next = await dbStatus();
     setDbStatus(next);
@@ -25,9 +43,10 @@ export function LockView() {
   }
 
   useEffect(() => {
+    if (status) {
+      return;
+    }
     let cancelled = false;
-    const { setDbStatus } = useAppStore.getState();
-
     dbStatus()
       .then((next) => {
         if (!cancelled) {
@@ -43,7 +62,7 @@ export function LockView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setDbStatus, status]);
 
   if (bootError) {
     return (
@@ -64,12 +83,12 @@ export function LockView() {
   }
 
   if (status.unlocked) {
-    return null;
+    return children;
   }
 
   if (!status.exists) {
     return <CreateView onDone={refresh} />;
   }
 
-  return <UnlockView deviceUnlock={status.deviceUnlock} userLocked={status.userLocked} onDone={refresh} />;
+  return <UnlockView onDone={refresh} />;
 }

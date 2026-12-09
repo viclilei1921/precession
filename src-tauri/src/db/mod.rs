@@ -8,7 +8,7 @@ pub(crate) mod schema;
 mod constants;
 mod storage;
 
-pub(crate) use constants::{DB_DEVICE_WRAP_TMP, DB_DIR, DB_HEADER, DB_SQLITE, DB_USER_LOCK};
+pub(crate) use constants::{DB_DIR, DB_HEADER, DB_SQLITE};
 pub(crate) use storage::read_header;
 
 use std::path::PathBuf;
@@ -38,7 +38,6 @@ pub fn app_state(app_data_dir: PathBuf) -> state::DbState {
       crate::plan::migrate,
       crate::journal::migrate,
       crate::growth::migrate,
-      crate::library::migrate,
       crate::calendar::migrate,
     ])
     .with_open_hooks(vec![crate::upload::on_open])

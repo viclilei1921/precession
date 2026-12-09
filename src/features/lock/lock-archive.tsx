@@ -5,6 +5,7 @@ import { dbLock, dbStatus } from '@/bridge/db';
 import { Button } from '@/components/button';
 import { Modal } from '@/components/modal';
 import { SettingRow } from '@/features/settings/row';
+import { VaultGate } from '@/layout/lock';
 import { queryClient } from '@/query/client';
 import { useAppStore } from '@/store/app';
 import { errorMessage } from '@/utils/error';
@@ -14,6 +15,7 @@ import styles from './lock-archive.module.css';
 export function LockArchive() {
   const { t } = useTranslation('lock');
   const setDbStatus = useAppStore((state) => state.setDbStatus);
+  const unlocked = useAppStore((state) => Boolean(state.dbStatus?.unlocked));
   const [open, setOpen] = useState(false);
   const [locking, setLocking] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +41,12 @@ export function LockArchive() {
           {t('archive.action')}
         </Button>
       </SettingRow>
-      {open ? (
+      {open && !unlocked ? (
+        <Modal title={t('unlock.title')} onClose={() => setOpen(false)}>
+          <VaultGate>{null}</VaultGate>
+        </Modal>
+      ) : null}
+      {open && unlocked ? (
         <Modal title={t('archive.modalTitle')} onClose={() => setOpen(false)}>
           <p className={styles.body}>{t('archive.modalBody')}</p>
           {error ? <p className={styles.error}>{error}</p> : null}

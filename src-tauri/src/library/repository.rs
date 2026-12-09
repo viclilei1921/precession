@@ -784,7 +784,6 @@ fn clear_note(conn: &Connection, id: &str) -> Result<(), LibraryError> {
   crate::tag::clear(conn, owner, id).map_err(|_| LibraryError::Internal)?;
   crate::place::clear(conn, owner, id).map_err(|_| LibraryError::Internal)?;
   crate::upload::clear(conn, owner, id).map_err(|_| LibraryError::Internal)?;
-  crate::journal::clear_note(conn, id).map_err(|_| LibraryError::Internal)?;
   Ok(())
 }
 

@@ -116,26 +116,3 @@ pub struct JournalLink {
   /// 创建时间
   pub created_at: i64,
 }
-
-/// 手记引用的一条书摘或读书笔记
-///
-/// # 字段
-/// - `id`: 引用 ID
-/// - `entry_id`: 手记 ID
-/// - `book_note_id`: 书摘或读书笔记 ID
-/// - `created_at`: 创建时间
-///
-/// # 示例
-/// 见 [`journal_citation_create`](super::commands::journal_citation_create)
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct JournalCitation {
-  /// 引用 ID
-  pub id: String,
-  /// 手记 ID
-  pub entry_id: String,
-  /// 书摘或读书笔记 ID
-  pub book_note_id: String,
-  /// 创建时间
-  pub created_at: i64,
-}

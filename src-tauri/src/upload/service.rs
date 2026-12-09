@@ -255,6 +255,98 @@ pub fn attach(db: &DbState, ids: &[String], owner: &str, owner_id: &str) -> Resu
   db.with_conn(|conn| repository::attach(conn, &ids, parsed, owner_id))
 }
 
+/// 书库文件走明文库，其余走加密库。
+pub fn list_any(db: &DbState, open: &crate::open::OpenDb, owner: &str, owner_id: &str) -> Result<Vec<Upload>, UploadError> {
+  if crate::owner::is_library(owner) {
+    open.with_conn(|conn| repository::list(conn, owner, owner_id))
+  } else {
+    list(db, owner, owner_id)
+  }
+}
+
+pub fn catalog_any(db: &DbState, open: &crate::open::OpenDb) -> Result<Vec<UploadCatalog>, UploadError> {
+  let mut rows = open.with_conn(repository::catalog_library)?;
+  if db.status().unlocked {
+    rows.extend(catalog(db)?);
+  }
+  rows.sort_by(|left, right| right.upload.created_at.cmp(&left.upload.created_at).then(right.upload.id.cmp(&left.upload.id)));
+  Ok(rows)
+}
+
+pub fn create_any(db: &DbState, open: &crate::open::OpenDb, input: UploadInput) -> Result<Upload, UploadError> {
+  if crate::owner::is_library(&input.owner) {
+    let (owner, input) = repository::prepare(input)?;
+    open.with_conn(|conn| repository::create(conn, owner, &input))
+  } else {
+    create(db, input)
+  }
+}
+
+pub fn delete_any(db: &DbState, open: &crate::open::OpenDb, id: &str) -> Result<(), UploadError> {
+  let on_open = open.with_conn(|conn| repository::get(conn, id)).is_ok();
+  if on_open {
+    let rel = open.with_conn(|conn| repository::delete(conn, id))?;
+    if is_managed_file(&rel) {
+      let _ = std::fs::remove_file(crate::upload::resolve_at(open.root(), &rel));
+    }
+    return Ok(());
+  }
+  delete(db, id)
+}
+
+pub fn attach_any(
+  db: &DbState,
+  open: &crate::open::OpenDb,
+  ids: &[String],
+  owner: &str,
+  owner_id: &str,
+) -> Result<(), UploadError> {
+  if crate::owner::is_library(owner) {
+    let ids: Vec<&str> = ids.iter().map(|id| id.trim()).filter(|id| !id.is_empty()).collect();
+    if ids.is_empty() {
+      return Ok(());
+    }
+    let owner_id = owner_id.trim();
+    let Some(parsed) = Owner::parse(owner.trim()) else {
+      return Err(UploadError::KindInvalid);
+    };
+    return open.with_conn(|conn| repository::attach(conn, &ids, parsed, owner_id));
+  }
+  attach(db, ids, owner, owner_id)
+}
+
+pub fn read_image_any(
+  db: &DbState,
+  open: &crate::open::OpenDb,
+  id: &str,
+  owner: &str,
+  owner_id: &str,
+) -> Result<UploadImage, UploadError> {
+  if crate::owner::is_library(owner) {
+    let row = open.with_conn(|conn| repository::get(conn, id))?;
+    return image_of(open.root(), &row, owner, owner_id);
+  }
+  read_image(db, id, owner, owner_id)
+}
+
+fn is_managed_file(rel: &str) -> bool {
+  rel.starts_with("upload/") || rel.starts_with("library/")
+}
+
+fn image_of(root: &std::path::Path, row: &Upload, owner: &str, owner_id: &str) -> Result<UploadImage, UploadError> {
+  if row.owner != owner || row.owner_id != owner_id {
+    return Err(UploadError::NotFound);
+  }
+  if row.kind != crate::upload::KIND_IMAGE {
+    return Err(UploadError::KindInvalid);
+  }
+  if row.encrypted {
+    return Err(UploadError::Encrypted);
+  }
+  let bytes = std::fs::read(crate::upload::resolve_at(root, &row.rel_path)).map_err(|_| UploadError::Internal)?;
+  Ok(UploadImage { mime: row.mime.clone(), data: BASE64.encode(bytes) })
+}
+
 #[cfg(test)]
 mod tests {
   use rusqlite::params;

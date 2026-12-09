@@ -14,7 +14,9 @@ import { PasswordInput } from '@/components/password-input';
 import { Scroll } from '@/components/scroll';
 import { usePageSearch } from '@/hooks/search';
 import { filesCatalogQuery, refreshFileOwner, refreshFiles } from '@/query/files/query';
+import { VaultGate } from '@/layout/lock';
 import { PATH } from '@/router/path';
+import { useAppStore } from '@/store/app';
 import { formatMonthDay } from '@/utils/day';
 import { errorMessage, rawErrorMessage } from '@/utils/error';
 import type { ImportDraft } from './import-dialog';
@@ -55,6 +57,7 @@ export function FilesPage() {
   const query = usePageSearch(t('page.searchPlaceholder'));
   const catalog = useQuery(filesCatalogQuery);
   const files = catalog.data ?? [];
+  const unlocked = useAppStore((state) => Boolean(state.dbStatus?.unlocked));
   const [module, setModule] = useState<FileModule | 'all'>('all');
   const [kind, setKind] = useState<KindFilter>('all');
   const [sort, setSort] = useState<FileSort>('recent');
@@ -179,6 +182,10 @@ export function FilesPage() {
       </section>
 
       <div className={styles.work}>
+        {module !== 'all' && module !== 'library' && !unlocked ? (
+          <VaultGate>{null}</VaultGate>
+        ) : (
+        <>
         <article className={styles.files} aria-label={t('page.fileListAria')}>
           <div className={styles.tools}>
             <div className={styles.segments} role="tablist" aria-label={t('page.kindAria')}>
@@ -260,6 +267,8 @@ export function FilesPage() {
             <div className={styles.idle}>{t('page.selectPrompt')}</div>
           )}
         </div>
+        </>
+        )}
       </div>
 
       {previewMedia ? (

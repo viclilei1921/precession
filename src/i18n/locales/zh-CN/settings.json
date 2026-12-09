@@ -131,9 +131,9 @@
       "sheetTitle": "导入与导出",
       "sheetSubtitle": "把数据库和全部文件打成一个压缩包",
       "exportTitle": "导出当前档案",
-      "exportHint": "会包含数据库和全部附件",
+      "exportHint": "先选范围，再选择保存位置",
       "export": "导出档案",
-      "exportNotice": "已导出，请在分享面板里选择保存位置",
+      "exportNotice": "已保存到所选位置",
       "importTitle": "从压缩包恢复",
       "importHint": "会替换这台设备上的全部内容",
       "confirmImport": "确认导入",
@@ -188,7 +188,7 @@
   },
   "security": {
     "title": "数据与安全",
-    "detail": "档案锁定与设备解锁",
+    "detail": "档案锁定与导入导出",
     "extra": "仅本机",
     "fileRow": {
       "title": "文件",
@@ -199,11 +199,16 @@
     },
     "ioRow": {
       "title": "导入导出",
-      "hint": "把数据库和全部文件打成一个压缩包，或从压缩包恢复。",
+      "hint": "先选范围，再选择文件。可以只带加密模块，或连同书库。",
       "export": "导出",
       "exporting": "正在导出…",
       "import": "导入",
       "importing": "正在导入…"
+    },
+    "scope": {
+      "title": "选择范围",
+      "vault": "只含加密模块",
+      "all": "连同书库"
     },
     "pathRow": {
       "title": "档案位置",
@@ -215,7 +220,7 @@
     "defaultArchiveName": "档案",
     "importModal": {
       "title": "导入档案？",
-      "body": "这会用所选压缩包里的数据库和文件替换这台设备上的内容。设备解锁会关闭，之后要用这份档案的密码重新打开。",
+      "body": "这会用所选压缩包替换这台设备上对应范围的内容。语言、主题和阅读设置留在本机。之后要用这份档案的密码重新打开。",
       "cancel": "取消",
       "confirm": "导入",
       "importing": "正在导入…"

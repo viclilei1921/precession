@@ -15,6 +15,7 @@ import { TodayPage } from '@/features/today/page';
 import { VideoPage } from '@/features/video/page';
 import { ViewerPage } from '@/features/viewer/page';
 import { ContentLayout } from '@/layout/content';
+import { VaultGate } from '@/layout/lock';
 import { useAppStore } from '@/store/app';
 import { PATH } from './path';
 
@@ -30,10 +31,18 @@ const indexRoute = createRoute({
   }
 });
 
+function TodayGate() {
+  return (
+    <VaultGate>
+      <TodayPage />
+    </VaultGate>
+  );
+}
+
 const todayRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: PATH.today,
-  component: TodayPage
+  component: TodayGate
 });
 
 type PlanSearch = {
@@ -52,11 +61,19 @@ function validatePlanSearch(search: Record<string, unknown>): PlanSearch {
   return next;
 }
 
+function PlanGate() {
+  return (
+    <VaultGate>
+      <PlanRoute />
+    </VaultGate>
+  );
+}
+
 const planRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: PATH.plan,
   validateSearch: validatePlanSearch,
-  component: PlanRoute
+  component: PlanGate
 });
 
 type JournalSearch = {
@@ -75,17 +92,33 @@ function validateJournalSearch(search: Record<string, unknown>): JournalSearch {
   return next;
 }
 
+function JournalGate() {
+  return (
+    <VaultGate>
+      <JournalPage />
+    </VaultGate>
+  );
+}
+
 const journalRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: PATH.journal,
   validateSearch: validateJournalSearch,
-  component: JournalPage
+  component: JournalGate
 });
+
+function JournalEntryGate() {
+  return (
+    <VaultGate>
+      <JournalEntryPage />
+    </VaultGate>
+  );
+}
 
 const journalEntryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: PATH.journalEntry,
-  component: JournalEntryPage
+  component: JournalEntryGate
 });
 
 type GrowthSearch = {
@@ -121,17 +154,33 @@ function validateGrowthSearch(search: Record<string, unknown>): GrowthSearch {
   return next;
 }
 
+function GrowthGate() {
+  return (
+    <VaultGate>
+      <GrowthRoute />
+    </VaultGate>
+  );
+}
+
 const growthRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: PATH.growth,
   validateSearch: validateGrowthSearch,
-  component: GrowthRoute
+  component: GrowthGate
 });
+
+function GrowthEntryGate() {
+  return (
+    <VaultGate>
+      <GrowthEntryPage />
+    </VaultGate>
+  );
+}
 
 const growthEntryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: PATH.growthEntry,
-  component: GrowthEntryPage
+  component: GrowthEntryGate
 });
 
 type LibrarySearch = {
@@ -243,7 +292,7 @@ const viewerRoute = createRoute({
   component: ViewerPage
 });
 
-const SETTINGS_SHEETS = ['theme', 'language', 'reading', 'versions', 'archive', 'device', 'lockconfirm'] as const;
+const SETTINGS_SHEETS = ['theme', 'language', 'reading', 'versions', 'archive', 'lockconfirm'] as const;
 
 type SettingsSearch = {
   sheet?: (typeof SETTINGS_SHEETS)[number];

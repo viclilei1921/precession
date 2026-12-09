@@ -32,6 +32,11 @@ pub(crate) enum Owner {
   Loose,
 }
 
+/// 书籍和书摘放在明文库，不进加密档案。
+pub(crate) fn is_library(owner: &str) -> bool {
+  matches!(owner, "book" | "book_note")
+}
+
 impl Owner {
   /// 返回业务表对应的字符串
   ///

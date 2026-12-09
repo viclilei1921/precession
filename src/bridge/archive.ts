@@ -1,6 +1,7 @@
 import { open, save } from '@tauri-apps/plugin-dialog';
 import i18n from '@/i18n';
 import { invokeCommand } from './invoke';
+import { needsMaterialize } from './files';
 
 /** 当前档案的位置和上传文件用量 */
 export type ArchiveInfo = {
@@ -33,19 +34,16 @@ export function archiveInfo() {
   return invokeCommand<ArchiveInfo>('archive_info');
 }
 
-/** 把数据库和上传文件写到指定压缩包 */
-export function archiveExport(path: string) {
-  return invokeCommand<ArchiveExport>('archive_export', { path });
+export type ArchiveScope = 'vault' | 'all';
+
+/** 把档案写到指定压缩包。vault 只含加密模块，all 连同书库。 */
+export function archiveExport(path: string, scope: ArchiveScope) {
+  return invokeCommand<ArchiveExport>('archive_export', { path, scope });
 }
 
-/** 写到应用缓存并打开系统分享。name 只是文件名 */
-export function archiveExportShare(name: string) {
-  return invokeCommand<ArchiveExport>('archive_export_share', { name });
-}
-
-/** 用压缩包替换当前数据库和上传文件。成功后会话已关闭 */
-export function archiveImport(path: string) {
-  return invokeCommand<void>('archive_import', { path });
+/** 用压缩包替换当前档案。成功后会话已关闭。 */
+export function archiveImport(path: string, scope: ArchiveScope) {
+  return invokeCommand<void>('archive_import', { path, scope });
 }
 
 /** 让用户选择压缩包的保存位置。取消时返回空字符串 */
@@ -65,5 +63,12 @@ export async function pickArchiveOpen() {
     fileAccessMode: 'scoped',
     filters: archiveFilter()
   });
-  return typeof selected === 'string' ? selected : '';
+  if (typeof selected !== 'string') {
+    return '';
+  }
+  if (!needsMaterialize(selected)) {
+    return selected;
+  }
+  const [path] = await invokeCommand<string[]>('materialize_picked', { paths: [selected] });
+  return path ?? '';
 }

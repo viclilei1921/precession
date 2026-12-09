@@ -806,6 +806,17 @@ fn sliced(status: u16, mime: &str, total: u64, start: u64, body: Vec<u8>) -> Med
 /// let row = load_row(db, id)?;
 /// ```
 fn load_row(db: &DbState, id: &str) -> Result<Upload, UploadError> {
+  if let Some(open) = crate::open::current() {
+    if let Ok(row) = open.with_conn(|conn| super::repository::get(conn, id.trim())) {
+      let sealed = open.with_conn(|conn| {
+        crate::owner::sealed(conn, &row.owner, &row.owner_id).map_err(|_| UploadError::Internal)
+      })?;
+      if sealed {
+        return Err(UploadError::OwnerSealed);
+      }
+      return Ok(row);
+    }
+  }
   let row = db.with_conn(|conn| super::repository::get(conn, id.trim()))?;
   let sealed =
     db.with_conn(|conn| crate::owner::sealed(conn, &row.owner, &row.owner_id).map_err(|_| UploadError::Internal))?;

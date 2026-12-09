@@ -14,6 +14,7 @@ mod image;
 mod journal;
 mod library;
 mod member;
+mod open;
 mod owner;
 mod place;
 mod plan;
@@ -59,8 +60,7 @@ pub fn run() {
 
   let builder = builder.plugin(tauri_plugin_os::init());
 
-  // 持久化键值。语言和外观偏好都放在这里，重启后仍然生效。
-  let builder = builder.plugin(tauri_plugin_store::Builder::new().build());
+  let builder = builder.plugin(tauri_plugin_fs::init());
 
   // 初始化日志
   let builder = builder.plugin(plugin::log::init_log());
@@ -83,11 +83,11 @@ pub fn run() {
       e
     })?;
 
+    let open = open::OpenDb::open(&app_data_dir)?;
+    app.manage(open);
+
     // 初始化数据库状态
     let db = db::app_state(app_data_dir);
-
-    // 接上本平台的系统密钥库
-    let db = platform::Current::attach_device(app, db);
 
     // 任务工人还没启动，上次没提交的导入临时文件可以直接清掉
     upload::clear_tmp(&db);

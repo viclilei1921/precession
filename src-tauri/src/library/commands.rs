@@ -3,7 +3,7 @@ use tauri::State;
 use super::dto::{Book, BookInput, BookNote, BookNoteInput};
 use super::error::LibraryError;
 use super::service;
-use crate::db::state::DbState;
+use crate::open::OpenDb;
 
 /// 列出书籍
 ///
@@ -24,7 +24,7 @@ use crate::db::state::DbState;
 /// let rows = book_list(state).await?;
 /// ```
 #[tauri::command]
-pub async fn book_list(state: State<'_, DbState>) -> Result<Vec<Book>, LibraryError> {
+pub async fn book_list(state: State<'_, OpenDb>) -> Result<Vec<Book>, LibraryError> {
   service::book_list(&state)
 }
 
@@ -48,7 +48,7 @@ pub async fn book_list(state: State<'_, DbState>) -> Result<Vec<Book>, LibraryEr
 /// let row = book_get(state, id).await?;
 /// ```
 #[tauri::command]
-pub async fn book_get(state: State<'_, DbState>, id: String) -> Result<Book, LibraryError> {
+pub async fn book_get(state: State<'_, OpenDb>, id: String) -> Result<Book, LibraryError> {
   service::book_get(&state, id.as_str())
 }
 
@@ -72,7 +72,7 @@ pub async fn book_get(state: State<'_, DbState>, id: String) -> Result<Book, Lib
 /// let row = book_create(state, input).await?;
 /// ```
 #[tauri::command]
-pub async fn book_create(state: State<'_, DbState>, input: BookInput) -> Result<Book, LibraryError> {
+pub async fn book_create(state: State<'_, OpenDb>, input: BookInput) -> Result<Book, LibraryError> {
   service::book_create(&state, input)
 }
 
@@ -97,7 +97,7 @@ pub async fn book_create(state: State<'_, DbState>, input: BookInput) -> Result<
 /// let row = book_update(state, id, input).await?;
 /// ```
 #[tauri::command]
-pub async fn book_update(state: State<'_, DbState>, id: String, input: BookInput) -> Result<Book, LibraryError> {
+pub async fn book_update(state: State<'_, OpenDb>, id: String, input: BookInput) -> Result<Book, LibraryError> {
   service::book_update(&state, id.as_str(), input)
 }
 
@@ -121,7 +121,7 @@ pub async fn book_update(state: State<'_, DbState>, id: String, input: BookInput
 /// book_delete(state, id).await?;
 /// ```
 #[tauri::command]
-pub async fn book_delete(state: State<'_, DbState>, id: String) -> Result<(), LibraryError> {
+pub async fn book_delete(state: State<'_, OpenDb>, id: String) -> Result<(), LibraryError> {
   service::book_delete(&state, id.as_str())
 }
 
@@ -145,7 +145,7 @@ pub async fn book_delete(state: State<'_, DbState>, id: String) -> Result<(), Li
 /// let rows = book_note_list(state, book_id).await?;
 /// ```
 #[tauri::command]
-pub async fn book_note_list(state: State<'_, DbState>, book_id: String) -> Result<Vec<BookNote>, LibraryError> {
+pub async fn book_note_list(state: State<'_, OpenDb>, book_id: String) -> Result<Vec<BookNote>, LibraryError> {
   service::note_list(&state, book_id.as_str())
 }
 
@@ -169,7 +169,7 @@ pub async fn book_note_list(state: State<'_, DbState>, book_id: String) -> Resul
 /// let row = book_note_get(state, id).await?;
 /// ```
 #[tauri::command]
-pub async fn book_note_get(state: State<'_, DbState>, id: String) -> Result<BookNote, LibraryError> {
+pub async fn book_note_get(state: State<'_, OpenDb>, id: String) -> Result<BookNote, LibraryError> {
   service::note_get(&state, id.as_str())
 }
 
@@ -193,7 +193,7 @@ pub async fn book_note_get(state: State<'_, DbState>, id: String) -> Result<Book
 /// let row = book_note_create(state, input).await?;
 /// ```
 #[tauri::command]
-pub async fn book_note_create(state: State<'_, DbState>, input: BookNoteInput) -> Result<BookNote, LibraryError> {
+pub async fn book_note_create(state: State<'_, OpenDb>, input: BookNoteInput) -> Result<BookNote, LibraryError> {
   service::note_create(&state, input)
 }
 
@@ -219,7 +219,7 @@ pub async fn book_note_create(state: State<'_, DbState>, input: BookNoteInput) -
 /// ```
 #[tauri::command]
 pub async fn book_note_update(
-  state: State<'_, DbState>,
+  state: State<'_, OpenDb>,
   id: String,
   input: BookNoteInput,
 ) -> Result<BookNote, LibraryError> {
@@ -246,6 +246,6 @@ pub async fn book_note_update(
 /// book_note_delete(state, id).await?;
 /// ```
 #[tauri::command]
-pub async fn book_note_delete(state: State<'_, DbState>, id: String) -> Result<(), LibraryError> {
+pub async fn book_note_delete(state: State<'_, OpenDb>, id: String) -> Result<(), LibraryError> {
   service::note_delete(&state, id.as_str())
 }

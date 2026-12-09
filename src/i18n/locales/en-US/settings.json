@@ -134,9 +134,9 @@
       "sheetTitle": "Import & export",
       "sheetSubtitle": "Bundle the database and all files into one archive",
       "exportTitle": "Export the current archive",
-      "exportHint": "Includes the database and all attachments",
+      "exportHint": "Choose a scope, then where to save",
       "export": "Export archive",
-      "exportNotice": "Exported. Choose where to save it in the share sheet.",
+      "exportNotice": "Saved to the location you chose.",
       "importTitle": "Restore from an archive",
       "importHint": "Replaces everything on this device",
       "confirmImport": "Confirm import",
@@ -191,7 +191,7 @@
   },
   "security": {
     "title": "Data & Security",
-    "detail": "Archive lock and device unlock",
+    "detail": "Archive lock, import, and export",
     "extra": "Local only",
     "fileRow": {
       "title": "Files",
@@ -202,11 +202,16 @@
     },
     "ioRow": {
       "title": "Import / Export",
-      "hint": "Bundle the database and all files into an archive, or restore from one.",
+      "hint": "Choose a scope, then a file. The package can hold the encrypted modules, or include the library too.",
       "export": "Export",
       "exporting": "Exporting…",
       "import": "Import",
       "importing": "Importing…"
+    },
+    "scope": {
+      "title": "Choose scope",
+      "vault": "Encrypted modules",
+      "all": "Include library"
     },
     "pathRow": {
       "title": "Archive location",
@@ -218,7 +223,7 @@
     "defaultArchiveName": "Archive",
     "importModal": {
       "title": "Import archive?",
-      "body": "This will replace the database and files on this device with the contents of the selected archive. Device unlock will be closed, and you'll need the archive password to reopen it.",
+      "body": "This replaces the selected scope on this device. Language, theme, and reading settings stay here. You'll need this archive's password to open it again.",
       "cancel": "Cancel",
       "confirm": "Import",
       "importing": "Importing…"

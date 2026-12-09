@@ -14,6 +14,9 @@ pub const KINDS: [&str; 4] = [KIND_IMAGE, KIND_VIDEO, KIND_BOOK, KIND_FILE];
 /// 上传目录名，相对数据根目录，和数据库目录 `db` 平级
 pub const UPLOAD_DIR: &str = "upload";
 
+/// 书籍文件目录，相对数据根目录。不进档案包。
+pub const LIBRARY_DIR: &str = "library";
+
 /// 导入中的临时目录名，相对上传目录
 pub const TMP_DIR: &str = ".tmp";
 

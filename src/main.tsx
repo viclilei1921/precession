@@ -8,7 +8,7 @@ import './style/index.css';
 
 async function bootstrap() {
   // 先读 Store，再初始化 i18n 和外观，避免首屏语言/主题闪一下。
-  await preloadPreferences(['language', 'appearance']);
+  await preloadPreferences(['language', 'appearance', 'reading']);
   await setupI18n();
   hydrateAppearance();
 

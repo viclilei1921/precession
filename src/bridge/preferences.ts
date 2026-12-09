@@ -1,31 +1,26 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { LazyStore } from '@tauri-apps/plugin-store';
+
+import { invokeCommand } from './invoke';
 
 /**
  * 应用偏好的持久化层。
  *
- * Tauri 里使用官方 Store 插件（`preferences.json`），浏览器调试时退回 localStorage。
+ * Tauri 里写入明文库 `open.sqlite`，浏览器调试时退回 localStorage。
  * 启动时先 `preloadPreferences` 把值读进内存，之后用同步的 `readPreference` 读取，
  * 避免 React 首屏因异步 IO 闪一下中文。
  */
 
-export const PREFERENCES_FILE = 'preferences.json';
-
-/** 旧版本用的 localStorage 前缀，首次启动时迁移到 store */
+/** 旧版本用的 localStorage 前缀，首次启动时迁移到明文库 */
 const LEGACY_PREFIX = 'precession-';
 
-export type PreferenceKey = 'language' | 'appearance';
+export type PreferenceKey = 'language' | 'appearance' | 'reading';
 
 const cache = new Map<string, unknown>();
 
-let store: LazyStore | null = null;
-
-function openStore(): LazyStore {
-  store ??= new LazyStore(PREFERENCES_FILE, { autoSave: 200 });
-  return store;
-}
-
 function legacyKey(key: string): string {
+  if (key === 'reading') {
+    return 'precession-reading-settings';
+  }
   return `${LEGACY_PREFIX}${key}`;
 }
 
@@ -66,21 +61,19 @@ export async function preloadPreferences(keys: PreferenceKey[]): Promise<void> {
   }
 
   try {
-    const handle = openStore();
+    const stored = await invokeCommand<Record<string, unknown>>('preference_load', { keys });
     for (const key of keys) {
-      const stored = await handle.get<unknown>(key);
-      if (stored !== undefined && stored !== null) {
-        cache.set(key, stored);
+      const value = stored[key];
+      if (value !== undefined && value !== null) {
+        cache.set(key, value);
         continue;
       }
-      // 旧版本只写在 localStorage，迁移一次。
       const legacy = readLegacy(key);
       if (legacy !== undefined) {
         cache.set(key, legacy);
-        await handle.set(key, legacy);
+        await invokeCommand('preference_save', { key, value: legacy });
       }
     }
-    await handle.save();
   } catch (error) {
     console.warn('[preferences] failed to load store, falling back to localStorage', error);
     for (const key of keys) {
@@ -101,7 +94,7 @@ export function readPreference<T>(key: PreferenceKey): T | null {
   return legacy === undefined ? null : (legacy as T);
 }
 
-/** 写入偏好。Store 里异步落盘，浏览器里写 localStorage。 */
+/** 写入偏好。明文库里异步落盘，浏览器里写 localStorage。 */
 export async function writePreference(key: PreferenceKey, value: unknown): Promise<void> {
   cache.set(key, value);
   if (!isTauri()) {
@@ -109,9 +102,7 @@ export async function writePreference(key: PreferenceKey, value: unknown): Promi
     return;
   }
   try {
-    const handle = openStore();
-    await handle.set(key, value);
-    await handle.save();
+    await invokeCommand('preference_save', { key, value });
   } catch (error) {
     console.warn('[preferences] failed to persist preference, falling back to localStorage', error);
     writeLegacy(key, value);

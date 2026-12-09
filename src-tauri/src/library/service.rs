@@ -4,7 +4,7 @@ use super::constants::{STATUS_FINISHED, STATUS_READING, STATUS_WANT};
 use super::dto::{Book, BookInput, BookNote, BookNoteInput};
 use super::error::LibraryError;
 use super::repository;
-use crate::db::state::DbState;
+use crate::open::OpenDb;
 
 const STATUSES: &[&str] = &[STATUS_WANT, STATUS_READING, STATUS_FINISHED];
 
@@ -26,7 +26,7 @@ const STATUSES: &[&str] = &[STATUS_WANT, STATUS_READING, STATUS_FINISHED];
 /// ```ignore
 /// let rows = book_list(db)?;
 /// ```
-pub fn book_list(db: &DbState) -> Result<Vec<Book>, LibraryError> {
+pub fn book_list(db: &OpenDb) -> Result<Vec<Book>, LibraryError> {
   db.with_conn(repository::book_list)
 }
 
@@ -49,7 +49,7 @@ pub fn book_list(db: &DbState) -> Result<Vec<Book>, LibraryError> {
 /// ```ignore
 /// let row = book_get(db, id)?;
 /// ```
-pub fn book_get(db: &DbState, id: &str) -> Result<Book, LibraryError> {
+pub fn book_get(db: &OpenDb, id: &str) -> Result<Book, LibraryError> {
   db.with_conn(|conn| repository::book_get(conn, id))
 }
 
@@ -72,7 +72,7 @@ pub fn book_get(db: &DbState, id: &str) -> Result<Book, LibraryError> {
 /// ```ignore
 /// let row = book_create(db, input)?;
 /// ```
-pub fn book_create(db: &DbState, input: BookInput) -> Result<Book, LibraryError> {
+pub fn book_create(db: &OpenDb, input: BookInput) -> Result<Book, LibraryError> {
   let input = prepare_book(input)?;
   db.with_conn(|conn| repository::book_create(conn, &input))
 }
@@ -97,7 +97,7 @@ pub fn book_create(db: &DbState, input: BookInput) -> Result<Book, LibraryError>
 /// ```ignore
 /// let row = book_update(db, id, input)?;
 /// ```
-pub fn book_update(db: &DbState, id: &str, input: BookInput) -> Result<Book, LibraryError> {
+pub fn book_update(db: &OpenDb, id: &str, input: BookInput) -> Result<Book, LibraryError> {
   let input = prepare_book(input)?;
   db.with_conn(|conn| repository::book_update(conn, id, &input))
 }
@@ -121,9 +121,16 @@ pub fn book_update(db: &DbState, id: &str, input: BookInput) -> Result<Book, Lib
 /// ```ignore
 /// book_delete(db, id)?;
 /// ```
-pub fn book_delete(db: &DbState, id: &str) -> Result<(), LibraryError> {
+pub fn book_delete(db: &OpenDb, id: &str) -> Result<(), LibraryError> {
+  let rels = db.with_conn(|conn| {
+    let mut rels = file_rels(conn, "book", id)?;
+    for note in repository::note_list(conn, id)? {
+      rels.extend(file_rels(conn, "book_note", &note.id)?);
+    }
+    Ok::<Vec<String>, LibraryError>(rels)
+  })?;
   db.with_conn(|conn| repository::book_delete(conn, id))?;
-  crate::upload::sweep_later(db);
+  remove_files(db, &rels);
   Ok(())
 }
 
@@ -146,7 +153,7 @@ pub fn book_delete(db: &DbState, id: &str) -> Result<(), LibraryError> {
 /// ```ignore
 /// let rows = note_list(db, book_id)?;
 /// ```
-pub fn note_list(db: &DbState, book_id: &str) -> Result<Vec<BookNote>, LibraryError> {
+pub fn note_list(db: &OpenDb, book_id: &str) -> Result<Vec<BookNote>, LibraryError> {
   db.with_conn(|conn| repository::note_list(conn, book_id))
 }
 
@@ -169,7 +176,7 @@ pub fn note_list(db: &DbState, book_id: &str) -> Result<Vec<BookNote>, LibraryEr
 /// ```ignore
 /// let row = note_get(db, id)?;
 /// ```
-pub fn note_get(db: &DbState, id: &str) -> Result<BookNote, LibraryError> {
+pub fn note_get(db: &OpenDb, id: &str) -> Result<BookNote, LibraryError> {
   db.with_conn(|conn| repository::note_get(conn, id))
 }
 
@@ -192,7 +199,7 @@ pub fn note_get(db: &DbState, id: &str) -> Result<BookNote, LibraryError> {
 /// ```ignore
 /// let row = note_create(db, input)?;
 /// ```
-pub fn note_create(db: &DbState, input: BookNoteInput) -> Result<BookNote, LibraryError> {
+pub fn note_create(db: &OpenDb, input: BookNoteInput) -> Result<BookNote, LibraryError> {
   let input = prepare_note(input)?;
   db.with_conn(|conn| repository::note_create(conn, &input))
 }
@@ -217,7 +224,7 @@ pub fn note_create(db: &DbState, input: BookNoteInput) -> Result<BookNote, Libra
 /// ```ignore
 /// let row = note_update(db, id, input)?;
 /// ```
-pub fn note_update(db: &DbState, id: &str, input: BookNoteInput) -> Result<BookNote, LibraryError> {
+pub fn note_update(db: &OpenDb, id: &str, input: BookNoteInput) -> Result<BookNote, LibraryError> {
   let input = prepare_note(input)?;
   db.with_conn(|conn| repository::note_update(conn, id, &input))
 }
@@ -241,10 +248,27 @@ pub fn note_update(db: &DbState, id: &str, input: BookNoteInput) -> Result<BookN
 /// ```ignore
 /// note_delete(db, id)?;
 /// ```
-pub fn note_delete(db: &DbState, id: &str) -> Result<(), LibraryError> {
+pub fn note_delete(db: &OpenDb, id: &str) -> Result<(), LibraryError> {
+  let rels = db.with_conn(|conn| file_rels(conn, "book_note", id))?;
   db.with_conn(|conn| repository::note_delete(conn, id))?;
-  crate::upload::sweep_later(db);
+  remove_files(db, &rels);
   Ok(())
+}
+
+fn file_rels(conn: &rusqlite::Connection, owner: &str, id: &str) -> Result<Vec<String>, LibraryError> {
+  Ok(
+    crate::upload::list_for(conn, owner, id)
+      .map_err(|_| LibraryError::Internal)?
+      .into_iter()
+      .map(|row| row.rel_path)
+      .collect(),
+  )
+}
+
+fn remove_files(db: &OpenDb, rels: &[String]) {
+  for rel in rels {
+    let _ = std::fs::remove_file(crate::upload::resolve_at(db.root(), rel));
+  }
 }
 
 /// 整理并校验书籍输入
@@ -321,17 +345,9 @@ mod tests {
   use super::*;
   use crate::library::constants::KIND_EXCERPT;
 
-  fn setup() -> (tempfile::TempDir, DbState) {
+  fn setup() -> (tempfile::TempDir, OpenDb) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let db = DbState::new(dir.path().to_path_buf()).with_migrators(vec![
-      crate::member::migrate,
-      crate::tag::migrate,
-      crate::place::migrate,
-      crate::upload::migrate,
-      crate::journal::migrate,
-      crate::library::migrate,
-    ]);
-    db.create("test-password-123", "test-password-123").expect("create db");
+    let db = OpenDb::open(dir.path()).expect("open db");
     (dir, db)
   }
 
@@ -376,8 +392,6 @@ mod tests {
     .expect("note");
     assert_eq!(note_list(&db, &saved.id).expect("notes").len(), 1);
     assert_eq!(note.location, "P301");
-
-    db.lock().expect("lock");
-    assert!(matches!(book_list(&db), Err(LibraryError::Locked)));
+    assert_eq!(book_list(&db).expect("books").len(), 1);
   }
 }

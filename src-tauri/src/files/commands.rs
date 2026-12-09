@@ -113,11 +113,27 @@ fn materialize_one(app: &AppHandle, path: &str) -> Result<String, FilesError> {
 /// 不会主动 panic
 #[cfg(target_os = "android")]
 fn copy_content(app: &AppHandle, uri: &str) -> Result<String, FilesError> {
-  use tauri::Manager;
+  use std::io::Write;
+  use std::str::FromStr;
 
-  let api = app.state::<precession_device_slot::DeviceApi<tauri::Wry>>();
-  let copied = api.copy_picked(uri).map_err(|_| FilesError::Unreadable)?;
-  if std::path::Path::new(&copied).is_file() { Ok(copied) } else { Err(FilesError::Unreadable) }
+  use tauri::Manager;
+  use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+
+  let parsed = FilePath::from_str(uri).map_err(|_| FilesError::Unreadable)?;
+  let mut opts = OpenOptions::new();
+  opts.read(true);
+  let mut src = app.fs().open(parsed, opts).map_err(|_| FilesError::Unreadable)?;
+  let cache = app.path().app_cache_dir().map_err(|_| FilesError::Unreadable)?;
+  std::fs::create_dir_all(&cache).map_err(|_| FilesError::Unreadable)?;
+  let nanos = std::time::SystemTime::now()
+    .duration_since(std::time::UNIX_EPOCH)
+    .map(|d| d.as_nanos())
+    .unwrap_or(0);
+  let dest_path = cache.join(format!("picked-{nanos}"));
+  let mut dest = std::fs::File::create(&dest_path).map_err(|_| FilesError::Unreadable)?;
+  std::io::copy(&mut src, &mut dest).map_err(|_| FilesError::Unreadable)?;
+  dest.flush().map_err(|_| FilesError::Unreadable)?;
+  if dest_path.is_file() { Ok(dest_path.to_string_lossy().into_owned()) } else { Err(FilesError::Unreadable) }
 }
 
 /// 桌面端没有 content 地址可复制

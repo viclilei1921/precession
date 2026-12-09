@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use super::constants::{EXT_MAX, KIND_IMAGE, SIDE_SUFFIXES, TMP_DIR, UPLOAD_DIR};
+use super::constants::{EXT_MAX, KIND_IMAGE, LIBRARY_DIR, SIDE_SUFFIXES, TMP_DIR, UPLOAD_DIR};
 use super::error::UploadError;
 use super::repository;
 use crate::db::state::DbState;
@@ -78,8 +78,13 @@ pub(crate) fn data_root(db: &DbState) -> PathBuf {
 /// let path = resolve(db, "upload/image/a.jpg");
 /// ```
 pub(crate) fn resolve(db: &DbState, rel: &str) -> PathBuf {
+  resolve_at(&data_root(db), rel)
+}
+
+/// 把相对路径接到给定的数据根目录上。
+pub(crate) fn resolve_at(root: &std::path::Path, rel: &str) -> PathBuf {
   let path = PathBuf::from(rel);
-  if path.is_absolute() { path } else { data_root(db).join(path) }
+  if path.is_absolute() { path } else { root.join(path) }
 }
 
 /// 返回导入临时目录下的文件路径
@@ -145,9 +150,19 @@ pub(crate) fn ext_of(path: &Path) -> Option<String> {
 /// assert_eq!(rel_path("file", "a", None), "upload/file/a");
 /// ```
 pub(crate) fn rel_path(kind: &str, id: &str, ext: Option<&str>) -> String {
+  placed_rel(UPLOAD_DIR, kind, id, ext)
+}
+
+/// 书籍文件放在 `library/`，其余放在 `upload/`。
+pub(crate) fn owner_rel(owner: &str, kind: &str, id: &str, ext: Option<&str>) -> String {
+  let root = if crate::owner::is_library(owner) { LIBRARY_DIR } else { UPLOAD_DIR };
+  placed_rel(root, kind, id, ext)
+}
+
+fn placed_rel(root: &str, kind: &str, id: &str, ext: Option<&str>) -> String {
   match ext {
-    Some(ext) => format!("{UPLOAD_DIR}/{kind}/{id}.{ext}"),
-    None => format!("{UPLOAD_DIR}/{kind}/{id}"),
+    Some(ext) => format!("{root}/{kind}/{id}.{ext}"),
+    None => format!("{root}/{kind}/{id}"),
   }
 }
 
@@ -170,7 +185,7 @@ pub(crate) fn rel_path(kind: &str, id: &str, ext: Option<&str>) -> String {
 /// remove(db, "upload/image/a.jpg");
 /// ```
 pub(crate) fn remove(db: &DbState, rel: &str) {
-  if !is_upload_rel(rel) {
+  if !is_managed_rel(rel) {
     return;
   }
   let _ = fs::remove_file(resolve(db, rel));
@@ -193,9 +208,17 @@ pub(crate) fn remove(db: &DbState, rel: &str) {
 /// assert!(!is_upload_rel("upload/../db/data.sqlite"));
 /// ```
 fn is_upload_rel(rel: &str) -> bool {
+  is_rooted(rel, UPLOAD_DIR)
+}
+
+fn is_managed_rel(rel: &str) -> bool {
+  is_rooted(rel, UPLOAD_DIR) || is_rooted(rel, LIBRARY_DIR)
+}
+
+fn is_rooted(rel: &str, root: &str) -> bool {
   let path = Path::new(rel);
   let mut parts = path.components();
-  let head_ok = matches!(parts.next(), Some(Component::Normal(head)) if head == UPLOAD_DIR);
+  let head_ok = matches!(parts.next(), Some(Component::Normal(head)) if head == root);
   head_ok && parts.all(|part| matches!(part, Component::Normal(_)))
 }
 

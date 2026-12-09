@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use tauri::State;
 
 use super::read::{self, BookPeek, ChapterBody, OutlineItem, ReadError};
-use crate::db::state::DbState;
+use crate::open::OpenDb;
 
 /// 从用户选中的文件读出书名、作者和格式
 ///
@@ -48,7 +48,7 @@ pub fn book_peek(path: String) -> Result<BookPeek, ReadError> {
 /// let outline = book_outline(state, book_id)?;
 /// ```
 #[tauri::command]
-pub fn book_outline(state: State<'_, DbState>, book_id: String) -> Result<Vec<OutlineItem>, ReadError> {
+pub fn book_outline(state: State<'_, OpenDb>, book_id: String) -> Result<Vec<OutlineItem>, ReadError> {
   read::outline(&state, book_id.as_str())
 }
 
@@ -73,6 +73,6 @@ pub fn book_outline(state: State<'_, DbState>, book_id: String) -> Result<Vec<Ou
 /// let chapter = book_chapter(state, book_id, index)?;
 /// ```
 #[tauri::command]
-pub fn book_chapter(state: State<'_, DbState>, book_id: String, index: usize) -> Result<ChapterBody, ReadError> {
+pub fn book_chapter(state: State<'_, OpenDb>, book_id: String, index: usize) -> Result<ChapterBody, ReadError> {
   read::chapter(&state, book_id.as_str(), index)
 }

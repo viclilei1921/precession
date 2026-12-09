@@ -7,6 +7,7 @@ use super::queue::TaskQueue;
 use super::service;
 use super::worker;
 use crate::db::state::DbState;
+use crate::open::OpenDb;
 
 /// 把任务放进队列并发布队列快照
 ///
@@ -30,8 +31,9 @@ use crate::db::state::DbState;
 #[tauri::command]
 pub async fn task_enqueue(app: AppHandle, input: TaskInput) -> Result<Task, TaskError> {
   let db = app.state::<DbState>();
+  let open = app.state::<OpenDb>();
   let queue = app.state::<TaskQueue>();
-  let task = service::enqueue(&db, &queue, input)?;
+  let task = service::enqueue_open(&db, Some(&open), &queue, input)?;
   worker::publish_queue(&app);
   Ok(task)
 }

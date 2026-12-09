@@ -44,14 +44,6 @@ export type JournalLink = {
   createdAt: number;
 };
 
-/** 手记引用的书摘或读书笔记 */
-export type JournalCitation = {
-  id: string;
-  entryId: string;
-  bookNoteId: string;
-  createdAt: number;
-};
-
 /** 按种类和时间列出手记。from 含，to 不含。 */
 export function journalEntryList(kind?: JournalKind, from?: number, to?: number) {
   return invokeCommand<JournalEntry[]>('journal_entry_list', { kind, from, to });
@@ -90,21 +82,6 @@ export function journalLinkCreate(fromId: string, toId: string, kind: JournalLin
 /** 删除手记流转 */
 export function journalLinkDelete(id: string) {
   return invokeCommand<void>('journal_link_delete', { id });
-}
-
-/** 列出一条手记引用的书摘 */
-export function journalCitationList(entryId: string) {
-  return invokeCommand<JournalCitation[]>('journal_citation_list', { entryId });
-}
-
-/** 引用一条书摘或读书笔记 */
-export function journalCitationCreate(entryId: string, bookNoteId: string) {
-  return invokeCommand<JournalCitation>('journal_citation_create', { entryId, bookNoteId });
-}
-
-/** 取消书摘引用 */
-export function journalCitationDelete(id: string) {
-  return invokeCommand<void>('journal_citation_delete', { id });
 }
 
 /** 用单独密码把日记正文封成 Base64 */

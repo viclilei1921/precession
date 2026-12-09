@@ -587,7 +587,7 @@ impl TaskQueue {
     };
     let id = ticket.id.clone();
     let mut reached = 0.0f64;
-    let result = service::run(db, &ticket, &mut |progress, message| {
+    let result = service::run(db, None, &ticket, &mut |progress, message| {
       reached = reached.max(progress);
       let _ = self.note(&id, progress, message);
     });

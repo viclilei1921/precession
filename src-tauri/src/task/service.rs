@@ -112,7 +112,16 @@ pub(super) struct Prepared {
 /// let task = enqueue(db, queue, input)?;
 /// ```
 pub(super) fn enqueue(db: &DbState, queue: &TaskQueue, input: TaskInput) -> Result<Task, TaskError> {
-  queue.push(prepare(db, input)?)
+  enqueue_open(db, None, queue, input)
+}
+
+pub(super) fn enqueue_open(
+  db: &DbState,
+  open: Option<&crate::open::OpenDb>,
+  queue: &TaskQueue,
+  input: TaskInput,
+) -> Result<Task, TaskError> {
+  queue.push(prepare(db, open, input)?)
 }
 
 /// 按规格走侧车或加解密步骤
@@ -141,13 +150,14 @@ pub(super) fn enqueue(db: &DbState, queue: &TaskQueue, input: TaskInput) -> Resu
 pub(super) fn run_job(
   app: &AppHandle,
   db: &DbState,
+  open: Option<&crate::open::OpenDb>,
   ticket: &Ticket,
   report: &mut dyn FnMut(f64, &str),
 ) -> Result<Option<String>, TaskError> {
   if is_sidecar(&ticket.spec) {
     return platform::run_sidecar(app, ticket);
   }
-  run(db, ticket, report)
+  run(db, open, ticket, report)
 }
 
 /// 按步骤跑完加解密，再提交数据库
@@ -174,10 +184,11 @@ pub(super) fn run_job(
 /// ```
 pub(super) fn run(
   db: &DbState,
+  open: Option<&crate::open::OpenDb>,
   ticket: &Ticket,
   report: &mut dyn FnMut(f64, &str),
 ) -> Result<Option<String>, TaskError> {
-  let built = build(db, ticket)?;
+  let built = build(db, open, ticket)?;
   let weights: Vec<f64> = built.steps.iter().map(Step::weight).collect();
   let total = weights.iter().copied().sum::<f64>().max(1.0);
   let mut done = 0.0;
@@ -206,7 +217,7 @@ pub(super) fn run(
     cleanup(&built.temps);
     return Err(TaskError::Canceled);
   }
-  match commit(db, &built) {
+  match commit(db, open, &built) {
     Ok(upload_id) => {
       cleanup(&built.temps);
       report(100.0, "完成");
@@ -348,7 +359,7 @@ struct Imported {
 /// ```ignore
 /// let built = build(db, ticket)?;
 /// ```
-fn build(db: &DbState, ticket: &Ticket) -> Result<Built, TaskError> {
+fn build(db: &DbState, open: Option<&crate::open::OpenDb>, ticket: &Ticket) -> Result<Built, TaskError> {
   match &ticket.spec {
     Spec::File { input, output, encrypt } => Ok(Built {
       steps: vec![cipher_step(*encrypt, input.clone(), output.clone())],
@@ -362,10 +373,11 @@ fn build(db: &DbState, ticket: &Ticket) -> Result<Built, TaskError> {
       let seal = *encrypt || already;
       let media = media_source(source);
       let mime_path: &Path = if seal { &media } else { source };
+      let _ = open;
       let rel_path = if seal {
-        encrypted_rel(upload_kind, &id, mime_path)
+        encrypted_rel(owner, upload_kind, &id, mime_path)
       } else {
-        upload::rel_path(upload_kind, &id, upload::ext_of(source).as_deref())
+        upload::owner_rel(owner, upload_kind, &id, upload::ext_of(source).as_deref())
       };
       let dest = upload::resolve(db, &rel_path);
       let staged = upload::tmp_path(db, &format!("{id}.part"));
@@ -472,10 +484,47 @@ fn cipher_step(encrypt: bool, from: PathBuf, to: PathBuf) -> Step {
 /// ```ignore
 /// let upload_id = commit(db, &built)?;
 /// ```
-fn commit(db: &DbState, built: &Built) -> Result<Option<String>, TaskError> {
+fn commit(db: &DbState, open: Option<&crate::open::OpenDb>, built: &Built) -> Result<Option<String>, TaskError> {
   match &built.after {
     After::None => Ok(None),
     After::Import(imported) => {
+      if crate::owner::is_library(&imported.owner) {
+        let Some(open) = open else {
+          return Err(TaskError::Internal);
+        };
+        let root = open.root().to_path_buf();
+        let _guard = upload::commit_guard();
+        if let Some(parent) = imported.dest.parent() {
+          fs::create_dir_all(parent).map_err(|err| io_fail("library dir", err))?;
+        }
+        fs::rename(&imported.staged, &imported.dest).map_err(|err| io_fail("library rename", err))?;
+        let inserted = open.with_conn(|conn| {
+          crate::upload::insert_imported(
+            conn,
+            &imported.id,
+            crate::upload::dto::UploadInput {
+              owner: imported.owner.clone(),
+              owner_id: imported.owner_id.clone(),
+              kind: imported.kind.clone(),
+              rel_path: imported.rel_path.clone(),
+              mime: imported.mime.clone(),
+              name: imported.name.clone(),
+              size: imported.size,
+              sort: 0,
+              locked: false,
+            },
+            imported.encrypted,
+          )
+          .map(|_| ())
+          .map_err(TaskError::from)
+        });
+        let _ = root;
+        if let Err(err) = inserted {
+          let _ = fs::remove_file(&imported.dest);
+          return Err(err);
+        }
+        return Ok(Some(imported.id.clone()));
+      }
       db.with_conn(|_| Ok::<(), TaskError>(()))?;
       let _guard = upload::commit_guard();
       if let Some(parent) = imported.dest.parent() {
@@ -577,7 +626,7 @@ fn cleanup(temps: &[PathBuf]) {
 /// ```ignore
 /// let prepared = prepare(db, input)?;
 /// ```
-fn prepare(db: &DbState, input: TaskInput) -> Result<Prepared, TaskError> {
+fn prepare(db: &DbState, open: Option<&crate::open::OpenDb>, input: TaskInput) -> Result<Prepared, TaskError> {
   match input {
     TaskInput::EncryptFile { input, output, password } => {
       prepare_file(KIND_ENCRYPT_FILE, input, output, password, true)
@@ -586,7 +635,7 @@ fn prepare(db: &DbState, input: TaskInput) -> Result<Prepared, TaskError> {
       prepare_file(KIND_DECRYPT_FILE, input, output, password, false)
     }
     TaskInput::ImportUpload { source, owner, owner_id, upload_kind, name, encrypt, password } => {
-      prepare_import(db, source, owner, owner_id, upload_kind, name, encrypt, password)
+      prepare_import(db, open, source, owner, owner_id, upload_kind, name, encrypt, password)
     }
     TaskInput::EncryptUpload { upload_id, password } => {
       prepare_upload(db, KIND_ENCRYPT_UPLOAD, upload_id, password, true)
@@ -1053,12 +1102,12 @@ fn import_name(source: &Path, custom: &str, seal: bool) -> String {
 ///
 /// # 示例
 /// ```
-/// let rel = encrypted_rel("image", "id", Path::new("a.JPG"));
+/// let rel = encrypted_rel("plan", "image", "id", Path::new("a.JPG"));
 /// assert_eq!(rel, "upload/image/id.jpg.env");
-/// assert_eq!(encrypted_rel("file", "id", Path::new("readme")), "upload/file/id.env");
+/// assert_eq!(encrypted_rel("book", "file", "id", Path::new("readme")), "library/file/id.env");
 /// ```
-fn encrypted_rel(kind: &str, id: &str, source: &Path) -> String {
-  format!("{}.env", upload::rel_path(kind, id, upload::ext_of(source).as_deref()))
+fn encrypted_rel(owner: &str, kind: &str, id: &str, source: &Path) -> String {
+  format!("{}.env", upload::owner_rel(owner, kind, id, upload::ext_of(source).as_deref()))
 }
 
 /// 按加密状态给文件名加上或去掉 `.env`
@@ -1345,8 +1394,27 @@ fn prepare_file(
 /// ```ignore
 /// let prepared = prepare_import(db, source, owner, owner_id, upload_kind, name, encrypt, password)?;
 /// ```
+fn exists_owner(
+  db: &DbState,
+  open: Option<&crate::open::OpenDb>,
+  owner: &str,
+  owner_id: &str,
+) -> Result<bool, TaskError> {
+  let Some(parsed) = crate::owner::Owner::parse(owner) else {
+    return Err(TaskError::KindInvalid);
+  };
+  if crate::owner::is_library(owner) {
+    let Some(open) = open else {
+      return Err(TaskError::Internal);
+    };
+    return open.with_conn(|conn| crate::owner::exists(conn, parsed, owner_id).map_err(|_| TaskError::Internal));
+  }
+  db.with_conn(|conn| crate::owner::exists(conn, parsed, owner_id).map_err(|_| TaskError::Internal))
+}
+
 fn prepare_import(
   db: &DbState,
+  open: Option<&crate::open::OpenDb>,
   source: String,
   owner: String,
   owner_id: String,
@@ -1378,12 +1446,7 @@ fn prepare_import(
   if encrypt && !already && password.is_empty() {
     return Err(reject(password, TaskError::PasswordEmpty));
   }
-  let alive = match db.with_conn(|conn| {
-    let Some(parsed) = crate::owner::Owner::parse(&owner) else {
-      return Err(TaskError::KindInvalid);
-    };
-    crate::owner::exists(conn, parsed, &owner_id).map_err(|_| TaskError::Internal)
-  }) {
+  let alive = match exists_owner(db, open, &owner, &owner_id) {
     Ok(alive) => alive,
     Err(err) => return Err(reject(password, err)),
   };
@@ -1866,7 +1929,7 @@ mod tests {
     let ticket = queue.try_ticket().expect("ticket").expect("pending");
     assert_eq!(ticket.id, again.id);
     ticket.cancel.store(true, Ordering::Relaxed);
-    let result = run(&db, &ticket, &mut |_, _| {});
+    let result = run(&db, None, &ticket, &mut |_, _| {});
     assert!(matches!(result, Err(TaskError::Canceled)));
     let _ = queue.finish(&again.id, &result);
     assert_eq!(fs::read(&path).expect("original"), original);
@@ -1910,7 +1973,7 @@ mod tests {
     )
     .expect("enqueue");
     let ticket = queue.try_ticket().expect("ticket").expect("pending");
-    let result = run(&db, &ticket, &mut |_, _| {
+    let result = run(&db, None, &ticket, &mut |_, _| {
       db.lock().expect("lock");
     });
     assert!(matches!(result, Err(TaskError::Locked)));

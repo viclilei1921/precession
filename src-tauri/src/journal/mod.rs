@@ -82,26 +82,3 @@ pub(crate) fn list_between(
 ) -> Result<Vec<dto::JournalEntry>, error::JournalError> {
   repository::list_between(conn, from, to)
 }
-
-/// 按书摘主键删除手记引用
-///
-/// # 参数
-/// - `conn`: 数据库连接
-/// - `book_note_id`: 书摘主键
-///
-/// # 返回值
-/// 成功时返回空
-///
-/// # 错误
-/// 删除失败时返回 `JournalError`
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// clear_note(conn, book_note_id)?;
-/// ```
-pub(crate) fn clear_note(conn: &Connection, book_note_id: &str) -> Result<(), error::JournalError> {
-  repository::clear_note(conn, book_note_id)
-}

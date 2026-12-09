@@ -9,7 +9,7 @@ use super::sanitize::sanitize_html;
 use super::session;
 use super::types::{BookError, Format};
 use crate::db::error::DbError;
-use crate::db::state::DbState;
+use crate::open::OpenDb;
 use crate::owner::Owner;
 
 /// 导入前读到的书名和作者
@@ -170,7 +170,7 @@ pub fn peek(path: &Path) -> Result<BookPeek, ReadError> {
 /// ```ignore
 /// let outline = outline(db, book_id)?;
 /// ```
-pub fn outline(db: &DbState, book_id: &str) -> Result<Vec<OutlineItem>, ReadError> {
+pub fn outline(db: &OpenDb, book_id: &str) -> Result<Vec<OutlineItem>, ReadError> {
   let path = book_file(db, book_id)?;
   let outline = session::with_book(&path, |book| Ok(book.outline()))?;
   Ok(outline.into_iter().map(|item| OutlineItem { index: item.index, title: item.title }).collect())
@@ -198,7 +198,7 @@ pub fn outline(db: &DbState, book_id: &str) -> Result<Vec<OutlineItem>, ReadErro
 /// ```ignore
 /// let chapter = chapter(db, book_id, 0)?;
 /// ```
-pub fn chapter(db: &DbState, book_id: &str, index: usize) -> Result<ChapterBody, ReadError> {
+pub fn chapter(db: &OpenDb, book_id: &str, index: usize) -> Result<ChapterBody, ReadError> {
   let path = book_file(db, book_id)?;
   session::with_book(&path, |book| {
     let mut chapter = book.chapter(index)?;
@@ -225,12 +225,12 @@ pub fn chapter(db: &DbState, book_id: &str, index: usize) -> Result<ChapterBody,
 ///
 /// # Panics
 /// 不会主动 panic
-fn book_file(db: &DbState, book_id: &str) -> Result<PathBuf, ReadError> {
+fn book_file(db: &OpenDb, book_id: &str) -> Result<PathBuf, ReadError> {
   let rows =
     db.with_conn(|conn| crate::upload::list_for(conn, Owner::Book.as_str(), book_id).map_err(|_| ReadError::Internal))?;
   let books: Vec<_> = rows.into_iter().filter(|row| row.kind == "book").collect();
   if let Some(file) = books.iter().rev().find(|row| !row.encrypted) {
-    return Ok(crate::upload::resolve(db, &file.rel_path));
+    return Ok(crate::upload::resolve_at(db.root(), &file.rel_path));
   }
   if books.iter().any(|row| row.encrypted) {
     return Err(ReadError::Encrypted);

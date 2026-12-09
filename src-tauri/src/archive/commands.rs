@@ -10,6 +10,7 @@ use super::dto::{ArchiveExport, ArchiveInfo};
 use super::error::ArchiveError;
 use super::service::{archive_info as read_info, export_archive, import_archive};
 use crate::db::state::DbState;
+use crate::open::OpenDb;
 use crate::task::TaskQueue;
 use crate::upload::media::MediaState;
 
@@ -58,70 +59,89 @@ pub fn archive_info(db: State<'_, DbState>) -> Result<ArchiveInfo, ArchiveError>
 /// ```
 #[tauri::command]
 pub fn archive_export(
+  app: AppHandle,
   db: State<'_, DbState>,
+  open: State<'_, OpenDb>,
   queue: State<'_, TaskQueue>,
   path: String,
+  scope: String,
 ) -> Result<ArchiveExport, ArchiveError> {
-  export_archive(&db, &queue, Path::new(&path))
+  if path.starts_with("content:") {
+    return export_content(&app, &db, &open, &queue, &path, &scope);
+  }
+  export_archive(&db, Some(&open), &queue, Path::new(&path), &scope)
 }
 
-/// 把档案写进应用缓存，并打开系统分享
-///
-/// 只在 Android 上分享。桌面端仍走 `archive_export` 和保存对话框。
-///
-/// # 参数
-/// - `app`: 用来取缓存目录和设备槽
-/// - `db`: 进程内数据库句柄
-/// - `queue`: 任务队列
-/// - `name`: 压缩包文件名，不能带目录
-///
-/// # 返回值
-/// 成功时返回缓存路径、文件个数和字节数
-///
-/// # 错误
-/// 文件名不合法、缓存目录不可用、打包失败或分享打不开时返回对应的 `ArchiveError`
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// let packed = archive_export_share(app, db, queue, name)?;
-/// ```
-#[tauri::command]
-pub fn archive_export_share(
-  app: AppHandle,
-  db: State<'_, DbState>,
-  queue: State<'_, TaskQueue>,
-  name: String,
-) -> Result<ArchiveExport, ArchiveError> {
-  export_then_share(app, db, queue, name)
-}
-
-/// Android 上写入缓存并分享。其他平台拒绝
 #[cfg(target_os = "android")]
-fn export_then_share(
-  app: AppHandle,
-  db: State<'_, DbState>,
-  queue: State<'_, TaskQueue>,
-  name: String,
+fn export_content(
+  app: &AppHandle,
+  db: &DbState,
+  open: &OpenDb,
+  queue: &TaskQueue,
+  uri: &str,
+  scope: &str,
 ) -> Result<ArchiveExport, ArchiveError> {
-  let dest = cache_dest(&app, &name)?;
-  let packed = export_archive(&db, &queue, &dest)?;
-  present_share(&app, &packed.path)?;
-  Ok(packed)
+  let dest = cache_dest(app, "precession-export.zip")?;
+  let packed = export_archive(db, Some(open), queue, &dest, scope)?;
+  write_content(uri, &dest)?;
+  Ok(ArchiveExport { path: uri.to_string(), file_count: packed.file_count, bytes: packed.bytes })
 }
 
-/// 桌面端不从这里分享
 #[cfg(not(target_os = "android"))]
-fn export_then_share(
-  app: AppHandle,
-  db: State<'_, DbState>,
-  queue: State<'_, TaskQueue>,
-  name: String,
+fn export_content(
+  _app: &AppHandle,
+  _db: &DbState,
+  _open: &OpenDb,
+  _queue: &TaskQueue,
+  _uri: &str,
+  _scope: &str,
 ) -> Result<ArchiveExport, ArchiveError> {
-  let _ = (app, db, queue, name);
-  Err(ArchiveError::Share)
+  Err(ArchiveError::PathInvalid)
+}
+
+#[cfg(target_os = "android")]
+fn write_content(uri: &str, file: &Path) -> Result<(), ArchiveError> {
+  use jni::objects::{JObject, JValue};
+  use jni::JavaVM;
+
+  let bytes = std::fs::read(file).map_err(|_| ArchiveError::Io)?;
+  let ctx = ndk_context::android_context();
+  let vm = unsafe { JavaVM::from_raw(ctx.vm_handle().cast()) }.map_err(|_| ArchiveError::Io)?;
+  let mut env = vm.attach_current_thread().map_err(|_| ArchiveError::Io)?;
+  let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+  let result = (|| {
+    let uri_text = env.new_string(uri).map_err(|_| ArchiveError::Io)?;
+    let parsed = env
+      .call_static_method(
+        "android/net/Uri",
+        "parse",
+        "(Ljava/lang/String;)Landroid/net/Uri;",
+        &[JValue::Object(&uri_text)],
+      )
+      .map_err(|_| ArchiveError::Io)?
+      .l()
+      .map_err(|_| ArchiveError::Io)?;
+    let resolver = env
+      .call_method(&activity, "getContentResolver", "()Landroid/content/ContentResolver;", &[])
+      .map_err(|_| ArchiveError::Io)?
+      .l()
+      .map_err(|_| ArchiveError::Io)?;
+    let stream = env
+      .call_method(&resolver, "openOutputStream", "(Landroid/net/Uri;)Ljava/io/OutputStream;", &[JValue::Object(&parsed)])
+      .map_err(|_| ArchiveError::Io)?
+      .l()
+      .map_err(|_| ArchiveError::Io)?;
+    if stream.is_null() {
+      return Err(ArchiveError::Io);
+    }
+    let array = env.byte_array_from_slice(&bytes).map_err(|_| ArchiveError::Io)?;
+    env.call_method(&stream, "write", "([B)V", &[JValue::Object(&array)]).map_err(|_| ArchiveError::Io)?;
+    env.call_method(&stream, "flush", "()V", &[]).map_err(|_| ArchiveError::Io)?;
+    env.call_method(&stream, "close", "()V", &[]).map_err(|_| ArchiveError::Io)?;
+    Ok(())
+  })();
+  std::mem::forget(activity);
+  result
 }
 
 /// 把压缩包文件名拼到应用缓存目录
@@ -153,31 +173,6 @@ fn cache_dest(app: &AppHandle, name: &str) -> Result<PathBuf, ArchiveError> {
   Ok(cache.join(name))
 }
 
-/// 打开系统分享。非 Android 直接拒绝
-///
-/// # 参数
-/// - `app`: 已挂上设备槽的应用
-/// - `path`: 缓存里的压缩包
-///
-/// # 返回值
-/// 分享面板打开后不返回数据
-///
-/// # 错误
-/// 非 Android，或设备槽分享失败时返回 `Share`
-///
-/// # Panics
-/// 不会主动 panic
-///
-/// # 示例
-/// ```ignore
-/// present_share(&app, &packed.path)?;
-/// ```
-#[cfg(target_os = "android")]
-fn present_share(app: &AppHandle, path: &str) -> Result<(), ArchiveError> {
-  let api = app.state::<precession_device_slot::DeviceApi<tauri::Wry>>();
-  api.share(path).map_err(|_| ArchiveError::Share)
-}
-
 /// 用压缩包替换当前数据库和上传文件
 ///
 /// 成功后清掉预览留下的文件密钥。会话已经释放，需要用这份档案的密码重新打开。
@@ -204,11 +199,13 @@ fn present_share(app: &AppHandle, path: &str) -> Result<(), ArchiveError> {
 #[tauri::command]
 pub fn archive_import(
   db: State<'_, DbState>,
+  open: State<'_, OpenDb>,
   queue: State<'_, TaskQueue>,
   media: State<'_, MediaState>,
   path: String,
+  scope: String,
 ) -> Result<(), ArchiveError> {
-  import_archive(&db, &queue, Path::new(&path))?;
+  import_archive(&db, &open, &queue, Path::new(&path), &scope)?;
   media.clear();
   Ok(())
 }

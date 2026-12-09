@@ -16,7 +16,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use super::dto::{ArchiveExport, ArchiveInfo};
 use super::error::ArchiveError;
 use crate::db::state::DbState;
-use crate::db::{DB_DEVICE_WRAP_TMP, DB_DIR, DB_HEADER, DB_SQLITE, DB_USER_LOCK, read_header};
+use crate::db::{DB_DIR, DB_HEADER, DB_SQLITE, read_header};
 use crate::task::TaskQueue;
 use crate::upload::{TMP_DIR, UPLOAD_DIR};
 use crate::utils::id::new_uuid_v4;
@@ -152,7 +152,16 @@ pub(crate) fn archive_info(db: &DbState) -> Result<ArchiveInfo, ArchiveError> {
 /// ```ignore
 /// let packed = export_archive(db, queue, dest)?;
 /// ```
-pub(crate) fn export_archive(db: &DbState, queue: &TaskQueue, dest: &Path) -> Result<ArchiveExport, ArchiveError> {
+pub(crate) fn export_archive(
+  db: &DbState,
+  open: Option<&crate::open::OpenDb>,
+  queue: &TaskQueue,
+  dest: &Path,
+  scope: &str,
+) -> Result<ArchiveExport, ArchiveError> {
+  if scope != "vault" && scope != "all" {
+    return Err(ArchiveError::Invalid);
+  }
   let dest = checked_dest(db, dest)?;
   ensure_unlocked(db)?;
   ensure_idle(queue)?;
@@ -163,9 +172,18 @@ pub(crate) fn export_archive(db: &DbState, queue: &TaskQueue, dest: &Path) -> Re
   let scratch = TempDir::new()?;
   let snapshot = scratch.path().join(DB_SQLITE);
   db.with_conn(|conn| vacuum_into(conn, &snapshot))?;
-  let files = upload_files(&data_root(db));
+  let mut files = upload_files(&data_root(db));
+  let library_sqlite = scratch.path().join("library.sqlite");
+  let library = if scope == "all" {
+    let open = open.ok_or(ArchiveError::Internal)?;
+    snapshot_library(open, &library_sqlite)?;
+    files.extend(library_files(&data_root(db)));
+    Some(library_sqlite.as_path())
+  } else {
+    None
+  };
   let partial = partial_path(&dest);
-  write_zip(&partial, &snapshot, &db.header, &data_root(db), &files)?;
+  write_zip(&partial, &snapshot, &db.header, &data_root(db), &files, scope, library)?;
   if dest.exists() {
     fs::remove_file(&dest).map_err(io_err)?;
   }
@@ -201,7 +219,16 @@ pub(crate) fn export_archive(db: &DbState, queue: &TaskQueue, dest: &Path) -> Re
 /// ```ignore
 /// import_archive(db, queue, src)?;
 /// ```
-pub(crate) fn import_archive(db: &DbState, queue: &TaskQueue, src: &Path) -> Result<(), ArchiveError> {
+pub(crate) fn import_archive(
+  db: &DbState,
+  open: &crate::open::OpenDb,
+  queue: &TaskQueue,
+  src: &Path,
+  scope: &str,
+) -> Result<(), ArchiveError> {
+  if scope != "vault" && scope != "all" {
+    return Err(ArchiveError::Invalid);
+  }
   if src.as_os_str().is_empty() {
     return Err(ArchiveError::PathEmpty);
   }
@@ -217,12 +244,22 @@ pub(crate) fn import_archive(db: &DbState, queue: &TaskQueue, src: &Path) -> Res
   let staged = TempDir::new()?;
   extract_archive(src, staged.path())?;
   read_header(&staged.path().join(DB_DIR).join(DB_HEADER)).map_err(|_| ArchiveError::Invalid)?;
+  let has_library = staged.path().join(DB_DIR).join("library.sqlite").is_file();
 
   ensure_idle(queue)?;
   db.replace_unlocked(|| {
     remove_sidecars(db);
     swap_in(db, staged.path())
   })?;
+  let mode = if scope == "all" && has_library {
+    apply_library(open, staged.path())?;
+    "drop"
+  } else if scope == "all" {
+    "replace"
+  } else {
+    "drop"
+  };
+  fs::write(db.dir.join("library.import"), mode).map_err(io_err)?;
   finish_import(db);
   Ok(())
 }
@@ -520,9 +557,17 @@ fn vacuum_into(conn: &Connection, dest: &Path) -> Result<(), ArchiveError> {
 /// ```ignore
 /// write_zip(partial, sqlite, header, root, &files)?;
 /// ```
-fn write_zip(dest: &Path, sqlite: &Path, header: &Path, root: &Path, files: &[PathBuf]) -> Result<(), ArchiveError> {
+fn write_zip(
+  dest: &Path,
+  sqlite: &Path,
+  header: &Path,
+  root: &Path,
+  files: &[PathBuf],
+  scope: &str,
+  library_sqlite: Option<&Path>,
+) -> Result<(), ArchiveError> {
   let file = File::create(dest).map_err(io_err)?;
-  let result = write_entries(file, sqlite, header, root, files);
+  let result = write_entries(file, sqlite, header, root, files, scope, library_sqlite);
   if result.is_err() {
     let _ = fs::remove_file(dest);
   }
@@ -551,13 +596,24 @@ fn write_zip(dest: &Path, sqlite: &Path, header: &Path, root: &Path, files: &[Pa
 /// ```ignore
 /// write_entries(file, sqlite, header, root, &files)?;
 /// ```
-fn write_entries(file: File, sqlite: &Path, header: &Path, root: &Path, files: &[PathBuf]) -> Result<(), ArchiveError> {
+fn write_entries(
+  file: File,
+  sqlite: &Path,
+  header: &Path,
+  root: &Path,
+  files: &[PathBuf],
+  scope: &str,
+  library_sqlite: Option<&Path>,
+) -> Result<(), ArchiveError> {
   let mut zip = ZipWriter::new(file);
-  let manifest = serde_json::json!({ "format": FORMAT, "version": VERSION });
+  let manifest = serde_json::json!({ "format": FORMAT, "version": VERSION, "scope": scope });
   let body = serde_json::to_vec(&manifest).map_err(|_| ArchiveError::Internal)?;
   add_bytes(&mut zip, MANIFEST, &body)?;
   add_path(&mut zip, &format!("{DB_DIR}/{DB_SQLITE}"), sqlite)?;
   add_path(&mut zip, &format!("{DB_DIR}/{DB_HEADER}"), header)?;
+  if let Some(path) = library_sqlite {
+    add_path(&mut zip, &format!("{DB_DIR}/library.sqlite"), path)?;
+  }
   for path in files {
     let Some(name) = zip_name(root, path) else {
       continue;
@@ -739,7 +795,7 @@ fn extract_archive(src: &Path, dest: &Path) -> Result<(), ArchiveError> {
       EntryKind::Manifest => saw_manifest = true,
       EntryKind::Sqlite => saw_sqlite = true,
       EntryKind::Header => saw_header = true,
-      EntryKind::Upload | EntryKind::Skip => {}
+      EntryKind::Upload | EntryKind::Library | EntryKind::Skip => {}
     }
   }
   if !saw_manifest || !saw_sqlite || !saw_header {
@@ -766,6 +822,8 @@ enum EntryKind {
   Header,
   /// 上传文件
   Upload,
+  /// 书库表或书籍文件
+  Library,
   /// 可以忽略的其他条目
   Skip,
 }
@@ -795,6 +853,9 @@ fn entry_kind(rel: &Path) -> EntryKind {
   }
   if text == format!("{DB_DIR}/{DB_HEADER}") {
     return EntryKind::Header;
+  }
+  if text == format!("{DB_DIR}/library.sqlite") || text.starts_with("library/") {
+    return EntryKind::Library;
   }
   let upload = format!("{UPLOAD_DIR}/");
   let tmp = format!("{UPLOAD_DIR}/{TMP_DIR}");
@@ -1160,14 +1221,7 @@ fn remove_sidecars(db: &DbState) {
 /// finish_import(db);
 /// ```
 fn finish_import(db: &DbState) {
-  if db.device_wrap.exists() {
-    if let Err(err) = db.disable_device() {
-      tauri_plugin_log::log::error!("archive import device: {err}");
-      let _ = fs::remove_file(&db.device_wrap);
-      let _ = fs::remove_file(db.dir.join(DB_DEVICE_WRAP_TMP));
-    }
-  }
-  let _ = fs::remove_file(db.dir.join(DB_USER_LOCK));
+  let _ = db;
 }
 
 /// 把压缩包错误记进日志并收成 `Io`
@@ -1210,20 +1264,118 @@ fn io_err(err: io::Error) -> ArchiveError {
   ArchiveError::Io
 }
 
+fn snapshot_library(open: &crate::open::OpenDb, dest: &Path) -> Result<(), ArchiveError> {
+  if dest.exists() {
+    fs::remove_file(dest).map_err(io_err)?;
+  }
+  open
+    .with_conn(|conn| {
+      conn
+        .execute("ATTACH DATABASE ?1 AS exp KEY ''", [dest.to_string_lossy().to_string()])
+        .map_err(|_| crate::db::error::DbError::Internal)?;
+      conn
+        .execute_batch(
+          "CREATE TABLE exp.book AS SELECT * FROM book;
+           CREATE TABLE exp.book_note AS SELECT * FROM book_note;
+           CREATE TABLE exp.upload AS SELECT * FROM upload WHERE owner IN ('book', 'book_note');
+           DETACH DATABASE exp;",
+        )
+        .map_err(|_| crate::db::error::DbError::Internal)?;
+      Ok::<(), crate::db::error::DbError>(())
+    })
+    .map_err(|_| ArchiveError::Internal)
+}
+
+fn library_files(root: &Path) -> Vec<PathBuf> {
+  let mut files = Vec::new();
+  walk_files(&root.join("library"), &mut files);
+  files
+}
+
+fn walk_files(dir: &Path, files: &mut Vec<PathBuf>) {
+  let Ok(entries) = fs::read_dir(dir) else {
+    return;
+  };
+  for entry in entries.flatten() {
+    let path = entry.path();
+    if path.is_dir() {
+      walk_files(&path, files);
+    } else if path.is_file() {
+      files.push(path);
+    }
+  }
+}
+
+fn apply_library(open: &crate::open::OpenDb, staged: &Path) -> Result<(), ArchiveError> {
+  let dest = open.root().join("library");
+  if dest.exists() {
+    fs::remove_dir_all(&dest).map_err(io_err)?;
+  }
+  let staged_library = staged.join("library");
+  if staged_library.is_dir() {
+    copy_tree(&staged_library, &dest)?;
+  } else {
+    fs::create_dir_all(&dest).map_err(io_err)?;
+  }
+  let catalog = staged.join(DB_DIR).join("library.sqlite");
+  open.with_conn(|conn| load_catalog(conn, &catalog)).map_err(|_| ArchiveError::Internal)
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<(), ArchiveError> {
+  fs::create_dir_all(to).map_err(io_err)?;
+  for entry in fs::read_dir(from).map_err(io_err)? {
+    let entry = entry.map_err(io_err)?;
+    let dest = to.join(entry.file_name());
+    if entry.path().is_dir() {
+      copy_tree(&entry.path(), &dest)?;
+    } else {
+      fs::copy(entry.path(), dest).map_err(io_err)?;
+    }
+  }
+  Ok(())
+}
+
+fn load_catalog(conn: &Connection, catalog: &Path) -> Result<(), crate::db::error::DbError> {
+  conn
+    .execute("ATTACH DATABASE ?1 AS src KEY ''", [catalog.to_string_lossy().to_string()])
+    .map_err(|_| crate::db::error::DbError::Internal)?;
+  conn
+    .execute_batch(
+      "DELETE FROM upload WHERE owner IN ('book', 'book_note');
+       DELETE FROM book_note;
+       DELETE FROM book;
+       INSERT INTO book SELECT * FROM src.book;
+       INSERT INTO book_note SELECT * FROM src.book_note;
+       INSERT INTO upload SELECT * FROM src.upload;
+       DETACH DATABASE src;",
+    )
+    .map_err(|_| crate::db::error::DbError::Internal)?;
+  Ok(())
+}
+
 #[cfg(test)]
 mod tests {
   use std::io::Write;
-  use std::sync::Arc;
 
   use super::*;
-  use crate::crypto::device::MemorySlot;
   use crate::db::state::DbState;
 
   fn setup() -> (tempfile::TempDir, DbState) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let db = DbState::new(dir.path().to_path_buf()).with_device(Arc::new(MemorySlot::new()));
+    let db = DbState::new(dir.path().to_path_buf());
     db.create("test-password-123", "test-password-123").expect("create");
     (dir, db)
+  }
+
+  #[test]
+  fn snapshot_library_writes_plain_catalog() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let open = crate::open::OpenDb::open(dir.path()).expect("open");
+    let dest = dir.path().join("library.sqlite");
+    snapshot_library(&open, &dest).expect("snapshot");
+    let conn = Connection::open(&dest).expect("catalog");
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM book", [], |row| row.get(0)).expect("count");
+    assert_eq!(count, 0);
   }
 
   #[test]
@@ -1236,22 +1388,22 @@ mod tests {
   #[test]
   fn export_then_import_replaces_files_and_locks() {
     let (dir, db) = setup();
+    let open = crate::open::OpenDb::open(dir.path()).expect("open db");
     let queue = TaskQueue::default();
     let upload = data_root(&db).join(UPLOAD_DIR).join("file");
     fs::create_dir_all(&upload).expect("upload");
     fs::write(upload.join("note.txt"), b"hello").expect("write");
 
     let dest = dir.path().join("archive.zip");
-    let packed = export_archive(&db, &queue, &dest).expect("export");
+    let packed = export_archive(&db, None, &queue, &dest, "vault").expect("export");
     assert_eq!(packed.file_count, 1);
     assert!(dest.is_file());
 
     fs::write(upload.join("note.txt"), b"changed").expect("change");
     fs::write(upload.join("extra.txt"), b"gone").expect("extra");
-    import_archive(&db, &queue, &dest).expect("import");
+    import_archive(&db, &open, &queue, &dest, "vault").expect("import");
 
     assert!(!db.status().unlocked);
-    assert!(!db.status().device_unlock);
     assert_eq!(fs::read(upload.join("note.txt")).expect("restored"), b"hello");
     assert!(!upload.join("extra.txt").exists());
     db.unlock("test-password-123").expect("unlock imported");
@@ -1261,6 +1413,7 @@ mod tests {
   #[test]
   fn import_rejects_parent_entry_without_replacing() {
     let (dir, db) = setup();
+    let open = crate::open::OpenDb::open(dir.path()).expect("open db");
     let queue = TaskQueue::default();
     let bad = dir.path().join("bad.zip");
     let mut zip = ZipWriter::new(File::create(&bad).expect("zip"));
@@ -1268,7 +1421,7 @@ mod tests {
     zip.write_all(b"no").expect("body");
     zip.finish().expect("finish");
 
-    let err = import_archive(&db, &queue, &bad).expect_err("reject");
+    let err = import_archive(&db, &open, &queue, &bad, "vault").expect_err("reject");
     assert!(matches!(err, ArchiveError::Invalid));
     assert!(db.status().unlocked);
   }
@@ -1278,7 +1431,7 @@ mod tests {
     let (dir, db) = setup();
     let queue = TaskQueue::default();
     let dest = data_root(&db).join("inside.zip");
-    let err = export_archive(&db, &queue, &dest).expect_err("inside");
+    let err = export_archive(&db, None, &queue, &dest, "vault").expect_err("inside");
     assert!(matches!(err, ArchiveError::PathInvalid));
     assert!(dir.path().join("data").exists());
   }

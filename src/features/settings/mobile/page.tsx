@@ -3,7 +3,6 @@ import {
   CubeIcon,
   DownloadSimpleIcon,
   FileTextIcon,
-  FingerprintIcon,
   GlobeIcon,
   LockIcon,
   PaletteIcon,
@@ -15,10 +14,10 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { arch, platform, version } from '@/bridge';
-import { archiveExportShare, archiveImport, pickArchiveOpen, todayArchiveName } from '@/bridge/archive';
-import { dbDisableDeviceUnlock, dbEnableDeviceUnlock, dbLock, dbStatus } from '@/bridge/db';
+import type { ArchiveScope } from '@/bridge/archive';
+import { archiveExport, archiveImport, pickArchiveOpen, pickArchiveSave } from '@/bridge/archive';
+import { dbLock, dbStatus } from '@/bridge/db';
 import { Button } from '@/components/button';
-import { PasswordInput } from '@/components/password-input';
 import type { ReaderFont } from '@/features/library/reading-settings';
 import { loadReadingSettings } from '@/features/library/reading-settings';
 import { formatBytes } from '@/features/settings/bytes';
@@ -27,6 +26,7 @@ import { ReadingSection } from '@/features/settings/reading';
 import { Switch } from '@/features/settings/switch';
 import type { Language, LanguagePreference } from '@/i18n';
 import { getCurrentLanguage, getLanguagePreference, setLanguagePreference } from '@/i18n';
+import { VaultGate } from '@/layout/lock';
 import { AppBar } from '@/layout/mobile/app-bar';
 import { popRoute } from '@/layout/mobile/back';
 import { Sheet } from '@/layout/mobile/sheet';
@@ -39,7 +39,7 @@ import { useAppStore } from '@/store/app';
 import { errorMessage } from '@/utils/error';
 import styles from './page.module.css';
 
-type SheetName = 'theme' | 'language' | 'reading' | 'versions' | 'archive' | 'device' | 'lockconfirm';
+type SheetName = 'theme' | 'language' | 'reading' | 'versions' | 'archive' | 'lockconfirm';
 
 /** 移动端设置。面板开合写在地址栏的 sheet 上。 */
 export function MobileSettingsPage() {
@@ -50,9 +50,8 @@ export function MobileSettingsPage() {
   const preference = useAppStore((state) => state.themePreference);
   const reduceMotion = useAppStore((state) => state.reduceMotion);
   const setReduceMotion = useAppStore((state) => state.setReduceMotion);
-  const deviceUnlock = useAppStore((state) => state.dbStatus?.deviceUnlock ?? false);
-  const setDbStatus = useAppStore((state) => state.setDbStatus);
-  const info = useQuery(archiveInfoQuery);
+  const unlocked = useAppStore((state) => Boolean(state.dbStatus?.unlocked));
+  const info = useQuery({ ...archiveInfoQuery, enabled: unlocked });
   const versions = useQuery(appVersionsQuery);
   const [reading, setReading] = useState(loadReadingSettings);
 
@@ -92,20 +91,6 @@ export function MobileSettingsPage() {
     popRoute(() => {
       void navigate({ to: '/settings', search: {}, replace: true });
     });
-  }
-
-  async function toggleDevice() {
-    if (!deviceUnlock) {
-      openSheet('device');
-      return;
-    }
-    try {
-      await dbDisableDeviceUnlock();
-      setDbStatus(await dbStatus());
-      showToast(t('mobile.device.disabledNotice'));
-    } catch (err) {
-      showToast(errorMessage(err));
-    }
   }
 
   return (
@@ -180,18 +165,6 @@ export function MobileSettingsPage() {
         </Group>
 
         <Group title={t('security.title')} detail={t('security.extra')}>
-          <div className={styles.row}>
-            <span className={styles.mark} data-tone="plan">
-              <FingerprintIcon weight="regular" />
-            </span>
-            <span className={styles.copy}>
-              <span className={styles.title}>{t('mobile.device.title')}</span>
-              <span className={styles.hint}>
-                {deviceUnlock ? t('mobile.device.hintOn') : t('mobile.device.hintOff')}
-              </span>
-            </span>
-            <Switch label={t('mobile.device.title')} checked={deviceUnlock} onClick={() => void toggleDevice()} />
-          </div>
           <Row
             icon={<FileTextIcon weight="regular" />}
             tone="growth"
@@ -242,7 +215,6 @@ export function MobileSettingsPage() {
       ) : null}
       {search.sheet === 'versions' ? <VersionsSheet onClose={closeSheet} /> : null}
       {search.sheet === 'archive' ? <ArchiveSheet onClose={closeSheet} /> : null}
-      {search.sheet === 'device' ? <DeviceSheet onClose={closeSheet} /> : null}
       {search.sheet === 'lockconfirm' ? <LockSheet onClose={closeSheet} /> : null}
     </section>
   );
@@ -407,15 +379,21 @@ function ArchiveSheet({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('settings');
   const showToast = useToastStore((state) => state.show);
   const setDbStatus = useAppStore((state) => state.setDbStatus);
+  const unlocked = useAppStore((state) => Boolean(state.dbStatus?.unlocked));
   const [busy, setBusy] = useState<'export' | 'import' | ''>('');
   const [pending, setPending] = useState('');
+  const [scope, setScope] = useState<ArchiveScope | null>(null);
   const [error, setError] = useState('');
 
-  async function onExport() {
+  async function onExport(chosen: ArchiveScope) {
     setError('');
+    const path = await pickArchiveSave();
+    if (!path) {
+      return;
+    }
     setBusy('export');
     try {
-      await archiveExportShare(todayArchiveName());
+      await archiveExport(path, chosen);
       showToast(t('mobile.archive.exportNotice'));
     } catch (err) {
       setError(errorMessage(err));
@@ -424,19 +402,23 @@ function ArchiveSheet({ onClose }: { onClose: () => void }) {
     }
   }
 
-  async function chooseImport() {
+  async function chooseImport(chosen: ArchiveScope) {
     setError('');
     const path = await pickArchiveOpen();
     if (path) {
+      setScope(chosen);
       setPending(path);
     }
   }
 
   async function confirmImport() {
+    if (!scope) {
+      return;
+    }
     setBusy('import');
     setError('');
     try {
-      await archiveImport(pending);
+      await archiveImport(pending, scope);
       queryClient.clear();
       setDbStatus(await dbStatus());
     } catch (err) {
@@ -445,14 +427,25 @@ function ArchiveSheet({ onClose }: { onClose: () => void }) {
     }
   }
 
+  if (!unlocked) {
+    return (
+      <Sheet title={t('security.scope.title')} subtitle={t('mobile.archive.sheetSubtitle')} onClose={onClose}>
+        <VaultGate>{null}</VaultGate>
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title={t('mobile.archive.sheetTitle')} subtitle={t('mobile.archive.sheetSubtitle')} onClose={onClose}>
       <div className={styles.zone}>
         <strong>{t('mobile.archive.exportTitle')}</strong>
-        <span>{t('mobile.archive.exportHint')}</span>
+        <span>{t('security.ioRow.hint')}</span>
       </div>
-      <Button disabled={busy !== ''} onClick={() => void onExport()}>
-        {busy === 'export' ? t('security.ioRow.exporting') : t('mobile.archive.export')}
+      <Button disabled={busy !== ''} onClick={() => void onExport('vault')}>
+        {t('security.scope.vault')}
+      </Button>
+      <Button disabled={busy !== ''} onClick={() => void onExport('all')}>
+        {t('security.scope.all')}
       </Button>
       <div className={styles.zone}>
         <strong>{t('mobile.archive.importTitle')}</strong>
@@ -466,67 +459,15 @@ function ArchiveSheet({ onClose }: { onClose: () => void }) {
           </Button>
         </>
       ) : (
-        <Button variant="outlined" disabled={busy !== ''} onClick={() => void chooseImport()}>
-          {t('mobile.archive.choose')}
-        </Button>
-      )}
-      {error ? <p className={styles.error}>{error}</p> : null}
-      <p className={styles.note}>{t('mobile.archive.note')}</p>
-    </Sheet>
-  );
-}
-
-function DeviceSheet({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation(['settings', 'common']);
-  const setDbStatus = useAppStore((state) => state.setDbStatus);
-  const showToast = useToastStore((state) => state.show);
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function enable() {
-    if (!password) {
-      setError(t('mobile.device.passwordRequired'));
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      await dbEnableDeviceUnlock(password);
-      setDbStatus(await dbStatus());
-      showToast(t('mobile.device.enabledNotice'));
-      onClose();
-    } catch (err) {
-      setError(errorMessage(err));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Sheet
-      title={t('mobile.device.sheetTitle')}
-      subtitle={t('mobile.device.sheetSubtitle')}
-      onClose={onClose}
-      footer={
         <>
-          <Button variant="text" disabled={busy} onClick={onClose}>
-            {t('common:button.cancel')}
+          <Button variant="outlined" disabled={busy !== ''} onClick={() => void chooseImport('vault')}>
+            {t('security.scope.vault')}
           </Button>
-          <Button disabled={busy} onClick={() => void enable()}>
-            {busy ? t('mobile.device.enabling') : t('mobile.device.enable')}
+          <Button variant="outlined" disabled={busy !== ''} onClick={() => void chooseImport('all')}>
+            {t('security.scope.all')}
           </Button>
         </>
-      }
-    >
-      <p className={styles.note}>{t('mobile.device.note')}</p>
-      <PasswordInput
-        label={t('mobile.device.password')}
-        autoComplete="current-password"
-        placeholder={t('mobile.device.placeholder')}
-        value={password}
-        disabled={busy}
-        onChange={(event) => setPassword(event.target.value)}
-      />
+      )}
       {error ? <p className={styles.error}>{error}</p> : null}
     </Sheet>
   );
@@ -535,6 +476,7 @@ function DeviceSheet({ onClose }: { onClose: () => void }) {
 function LockSheet({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation(['settings', 'common']);
   const setDbStatus = useAppStore((state) => state.setDbStatus);
+  const unlocked = useAppStore((state) => Boolean(state.dbStatus?.unlocked));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -549,6 +491,14 @@ function LockSheet({ onClose }: { onClose: () => void }) {
       setError(errorMessage(err));
       setBusy(false);
     }
+  }
+
+  if (!unlocked) {
+    return (
+      <Sheet title={t('unlock.title', { ns: 'lock' })} subtitle={t('mobile.lock.sheetSubtitle')} onClose={onClose}>
+        <VaultGate>{null}</VaultGate>
+      </Sheet>
+    );
   }
 
   return (

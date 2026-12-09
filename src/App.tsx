@@ -7,7 +7,7 @@ import { useAppStore } from '@/store/app';
 import styles from './app.module.css';
 import '@/layout/mobile/back';
 import { ContentView } from './layout/content';
-import { LockView } from './layout/lock';
+import { BootDb } from './layout/lock';
 
 function SystemTheme() {
   const preference = useAppStore((state) => state.themePreference);
@@ -45,8 +45,6 @@ function MobilePlatform() {
 }
 
 export default function App() {
-  const unlockedDb = useAppStore((state) => state.dbStatus?.unlocked);
-
   useEffect(() => {
     const modified = (event: KeyboardEvent | WheelEvent) => {
       return /mac/i.test(navigator.userAgent) ? event.metaKey : event.ctrlKey;
@@ -100,8 +98,9 @@ export default function App() {
     <div className={styles.app}>
       <SystemTheme />
       <MobilePlatform />
+      <BootDb />
       <TitleBar />
-      {unlockedDb ? <ContentView /> : <LockView />}
+      <ContentView />
     </div>
   );
 }

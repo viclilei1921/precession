@@ -5,6 +5,7 @@ use super::error::UploadError;
 use super::media::{self, MediaEndpoint, MediaState};
 use super::service;
 use crate::db::state::DbState;
+use crate::open::OpenDb;
 
 /// 列出所属记录上的文件
 ///
@@ -29,10 +30,11 @@ use crate::db::state::DbState;
 #[tauri::command]
 pub async fn upload_list(
   state: State<'_, DbState>,
+  open: State<'_, OpenDb>,
   owner: String,
   owner_id: String,
 ) -> Result<Vec<Upload>, UploadError> {
-  service::list(&state, owner.as_str(), owner_id.as_str())
+  service::list_any(&state, &open, owner.as_str(), owner_id.as_str())
 }
 
 /// 列出全部文件及其所属记录
@@ -54,8 +56,11 @@ pub async fn upload_list(
 /// let rows = upload_catalog(state).await?;
 /// ```
 #[tauri::command]
-pub async fn upload_catalog(state: State<'_, DbState>) -> Result<Vec<UploadCatalog>, UploadError> {
-  service::catalog(&state)
+pub async fn upload_catalog(
+  state: State<'_, DbState>,
+  open: State<'_, OpenDb>,
+) -> Result<Vec<UploadCatalog>, UploadError> {
+  service::catalog_any(&state, &open)
 }
 
 /// 创建文件记录
@@ -78,8 +83,12 @@ pub async fn upload_catalog(state: State<'_, DbState>) -> Result<Vec<UploadCatal
 /// let row = upload_create(state, input).await?;
 /// ```
 #[tauri::command]
-pub async fn upload_create(state: State<'_, DbState>, input: UploadInput) -> Result<Upload, UploadError> {
-  service::create(&state, input)
+pub async fn upload_create(
+  state: State<'_, DbState>,
+  open: State<'_, OpenDb>,
+  input: UploadInput,
+) -> Result<Upload, UploadError> {
+  service::create_any(&state, &open, input)
 }
 
 /// 删除文件记录和上传目录里的文件
@@ -105,10 +114,11 @@ pub async fn upload_create(state: State<'_, DbState>, input: UploadInput) -> Res
 #[tauri::command]
 pub async fn upload_delete(
   state: State<'_, DbState>,
+  open: State<'_, OpenDb>,
   media: State<'_, MediaState>,
   id: String,
 ) -> Result<(), UploadError> {
-  service::delete(&state, id.as_str())?;
+  service::delete_any(&state, &open, id.as_str())?;
   media.forget(id.as_str());
   Ok(())
 }
@@ -137,11 +147,12 @@ pub async fn upload_delete(
 #[tauri::command]
 pub async fn upload_attach(
   state: State<'_, DbState>,
+  open: State<'_, OpenDb>,
   ids: Vec<String>,
   owner: String,
   owner_id: String,
 ) -> Result<(), UploadError> {
-  service::attach(&state, &ids, owner.as_str(), owner_id.as_str())
+  service::attach_any(&state, &open, &ids, owner.as_str(), owner_id.as_str())
 }
 
 /// 用文件密码准备预览
@@ -264,11 +275,12 @@ pub async fn media_info(media: State<'_, MediaState>) -> Result<MediaEndpoint, U
 #[tauri::command]
 pub async fn upload_image(
   state: State<'_, DbState>,
+  open: State<'_, OpenDb>,
   id: String,
   owner: String,
   owner_id: String,
 ) -> Result<UploadImage, UploadError> {
-  service::read_image(&state, id.as_str(), owner.as_str(), owner_id.as_str())
+  service::read_image_any(&state, &open, id.as_str(), owner.as_str(), owner_id.as_str())
 }
 
 /// 把粘贴的图片字节暂存到导入临时目录

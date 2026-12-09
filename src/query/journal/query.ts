@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { queryOptions } from '@tanstack/react-query';
 import type { JournalKind } from '@/bridge/journal';
-import { journalCitationList, journalEntryGet, journalEntryList, journalLinkList } from '@/bridge/journal';
+import { journalEntryGet, journalEntryList, journalLinkList } from '@/bridge/journal';
 
 export function journalListQuery(kind?: JournalKind) {
   return queryOptions({
@@ -24,18 +24,8 @@ export function journalLinkListQuery(entryId: string) {
   });
 }
 
-export function journalCitationListQuery(entryId: string) {
-  return queryOptions({
-    queryKey: ['journal', 'citations', entryId],
-    queryFn: () => journalCitationList(entryId)
-  });
-}
-
 export async function refreshJournal(client: QueryClient) {
   await client.invalidateQueries({ queryKey: ['journal'] });
   await client.invalidateQueries({ queryKey: ['timeline'] });
 }
 
-export async function refreshJournalCitations(client: QueryClient, entryId: string) {
-  await client.invalidateQueries({ queryKey: ['journal', 'citations', entryId] });
-}

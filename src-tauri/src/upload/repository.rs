@@ -241,8 +241,6 @@ pub(super) fn catalog(conn: &Connection) -> Result<Vec<UploadCatalog>, UploadErr
             COALESCE(
               (SELECT title FROM journal_entry WHERE id = u.owner_id AND u.owner = 'journal_entry' AND deleted_at IS NULL),
               (SELECT title FROM growth_entry WHERE id = u.owner_id AND u.owner = 'growth_entry' AND deleted_at IS NULL),
-              (SELECT title FROM book WHERE id = u.owner_id AND u.owner = 'book' AND deleted_at IS NULL),
-              (SELECT title FROM book_note WHERE id = u.owner_id AND u.owner = 'book_note' AND deleted_at IS NULL),
               (SELECT title FROM plan WHERE id = u.owner_id AND u.owner = 'plan' AND deleted_at IS NULL),
               (SELECT name FROM member WHERE id = u.owner_id AND u.owner = 'member' AND deleted_at IS NULL),
               ''
@@ -250,25 +248,55 @@ pub(super) fn catalog(conn: &Connection) -> Result<Vec<UploadCatalog>, UploadErr
             COALESCE(
               (SELECT kind FROM journal_entry WHERE id = u.owner_id AND u.owner = 'journal_entry' AND deleted_at IS NULL),
               (SELECT kind FROM growth_entry WHERE id = u.owner_id AND u.owner = 'growth_entry' AND deleted_at IS NULL),
-              (SELECT status FROM book WHERE id = u.owner_id AND u.owner = 'book' AND deleted_at IS NULL),
-              (SELECT kind FROM book_note WHERE id = u.owner_id AND u.owner = 'book_note' AND deleted_at IS NULL),
               (SELECT 'avatar' FROM member WHERE id = u.owner_id AND u.owner = 'member' AND deleted_at IS NULL),
               ''
             ),
             COALESCE(
               (SELECT locked FROM journal_entry WHERE id = u.owner_id AND u.owner = 'journal_entry' AND deleted_at IS NULL),
               (SELECT locked FROM growth_entry WHERE id = u.owner_id AND u.owner = 'growth_entry' AND deleted_at IS NULL),
-              (SELECT locked FROM book_note WHERE id = u.owner_id AND u.owner = 'book_note' AND deleted_at IS NULL),
               (SELECT locked FROM plan WHERE id = u.owner_id AND u.owner = 'plan' AND deleted_at IS NULL),
               0
             ),
             COALESCE(
               (SELECT occurred_at FROM journal_entry WHERE id = u.owner_id AND u.owner = 'journal_entry' AND deleted_at IS NULL),
               (SELECT occurred_at FROM growth_entry WHERE id = u.owner_id AND u.owner = 'growth_entry' AND deleted_at IS NULL),
-              (SELECT created_at FROM book WHERE id = u.owner_id AND u.owner = 'book' AND deleted_at IS NULL),
-              (SELECT occurred_at FROM book_note WHERE id = u.owner_id AND u.owner = 'book_note' AND deleted_at IS NULL),
               (SELECT created_at FROM plan WHERE id = u.owner_id AND u.owner = 'plan' AND deleted_at IS NULL),
               (SELECT created_at FROM member WHERE id = u.owner_id AND u.owner = 'member' AND deleted_at IS NULL),
+              0
+            ),
+            '',
+            ''
+       FROM {UPLOAD_TABLE} u
+      WHERE u.owner NOT IN ('book', 'book_note')
+      ORDER BY u.created_at DESC, u.id"
+  );
+  let mut stmt = conn.prepare(&sql).map_err(|e| db_fail("upload catalog", e))?;
+  let rows = stmt.query_map([], map_catalog).map_err(|e| db_fail("upload catalog", e))?;
+  rows.collect::<Result<Vec<_>, _>>().map_err(|e| db_fail("upload catalog", e))
+}
+
+/// 明文库里的书籍文件目录。只连接书和书摘。
+pub(super) fn catalog_library(conn: &Connection) -> Result<Vec<UploadCatalog>, UploadError> {
+  let sql = format!(
+    "SELECT u.id, u.owner, u.owner_id, u.kind, u.rel_path, u.mime, u.name, u.size, u.sort,
+            u.locked, u.encrypted, u.created_at,
+            COALESCE(
+              (SELECT title FROM book WHERE id = u.owner_id AND u.owner = 'book' AND deleted_at IS NULL),
+              (SELECT title FROM book_note WHERE id = u.owner_id AND u.owner = 'book_note' AND deleted_at IS NULL),
+              ''
+            ),
+            COALESCE(
+              (SELECT status FROM book WHERE id = u.owner_id AND u.owner = 'book' AND deleted_at IS NULL),
+              (SELECT kind FROM book_note WHERE id = u.owner_id AND u.owner = 'book_note' AND deleted_at IS NULL),
+              ''
+            ),
+            COALESCE(
+              (SELECT locked FROM book_note WHERE id = u.owner_id AND u.owner = 'book_note' AND deleted_at IS NULL),
+              0
+            ),
+            COALESCE(
+              (SELECT created_at FROM book WHERE id = u.owner_id AND u.owner = 'book' AND deleted_at IS NULL),
+              (SELECT occurred_at FROM book_note WHERE id = u.owner_id AND u.owner = 'book_note' AND deleted_at IS NULL),
               0
             ),
             COALESCE(
@@ -282,11 +310,12 @@ pub(super) fn catalog(conn: &Connection) -> Result<Vec<UploadCatalog>, UploadErr
               ''
             )
        FROM {UPLOAD_TABLE} u
+      WHERE u.owner IN ('book', 'book_note')
       ORDER BY u.created_at DESC, u.id"
   );
-  let mut stmt = conn.prepare(&sql).map_err(|e| db_fail("upload catalog", e))?;
-  let rows = stmt.query_map([], map_catalog).map_err(|e| db_fail("upload catalog", e))?;
-  rows.collect::<Result<Vec<_>, _>>().map_err(|e| db_fail("upload catalog", e))
+  let mut stmt = conn.prepare(&sql).map_err(|e| db_fail("library catalog", e))?;
+  let rows = stmt.query_map([], map_catalog).map_err(|e| db_fail("library catalog", e))?;
+  rows.collect::<Result<Vec<_>, _>>().map_err(|e| db_fail("library catalog", e))
 }
 
 /// 确认所属记录存在后，按指定标识写入文件记录
