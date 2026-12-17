@@ -72,6 +72,8 @@ pnpm up:i       # 按 latest 升级依赖
 
 ## 后端
 
+本地加密库的编译依赖、引入的库，以及后端层次和开库逻辑见 [数据库 SQLCipher](./docs/sqlcipher.md)。
+
 ### 格式化（rustfmt）
 
 为缩小与前端代码风格的差异，对 rustfmt 做了少量调整，见 [src-tauri/.rustfmt.toml](./src-tauri/.rustfmt.toml)。
