@@ -1,0 +1,15 @@
+{
+  "db": {
+    "wrongPassword": "密码不正确",
+    "passwordMismatch": "两次输入的密码不一致",
+    "passwordEmpty": "密码不能为空",
+    "passwordTooShort": "密码至少 8 位",
+    "alreadyExists": "数据库已存在",
+    "notFound": "数据库不存在",
+    "corrupt": "数据库损坏",
+    "locked": "数据库未解锁",
+    "io": "无法访问数据目录",
+    "internal": "操作失败",
+    "alreadyUnlocked": "数据库已解锁"
+  }
+}

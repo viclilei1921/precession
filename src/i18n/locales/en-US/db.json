@@ -1,0 +1,14 @@
+{
+  "title": "Database",
+  "status": {
+    "reading": "Loading",
+    "unlocked": "Unlocked",
+    "locked": "Locked",
+    "missing": "Not created"
+  },
+  "password": "Password",
+  "passwordConfirm": "Enter it again",
+  "create": "Create",
+  "unlock": "Unlock",
+  "lock": "Lock"
+}

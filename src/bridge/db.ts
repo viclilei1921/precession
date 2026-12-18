@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import i18n from '../i18n';
 
 /**
  * 数据库状态
@@ -48,51 +49,55 @@ export async function InvokeDbLock() {
 }
 
 /**
- * 当前语言的错误文案，键与 Rust `DbError::code` 一致。
- * 接入多语言时按这个码去语言包取句子，换掉这张表。
+ * 与 Rust `DbError::code` 一致的错误码。已经发出的码不再改。
+ * 句子在语言包 `errors` 里，不跟码放在一起。
  */
-export const dbErrorText = {
-  1001: '密码不正确',
-  1002: '两次输入的密码不一致',
-  1003: '密码不能为空',
-  1004: '密码至少 8 位',
-  1005: '数据库已存在',
-  1006: '数据库不存在',
-  1007: '数据库损坏',
-  1008: '数据库未解锁',
-  1009: '无法访问数据目录',
-  1010: '操作失败',
-  1011: '数据库已解锁'
+export const DB_ERROR_CODE = {
+  1001: 'db.wrongPassword',
+  1002: 'db.passwordMismatch',
+  1003: 'db.passwordEmpty',
+  1004: 'db.passwordTooShort',
+  1005: 'db.alreadyExists',
+  1006: 'db.notFound',
+  1007: 'db.corrupt',
+  1008: 'db.locked',
+  1009: 'db.io',
+  1010: 'db.internal',
+  1011: 'db.alreadyUnlocked'
 } as const;
 
 /** 数据库错误码 */
-export type DbErrorCode = keyof typeof dbErrorText;
-
-/** 无法识别的码，以及命令没注册、panic 时，都显示这句。 */
-const INTERNAL_CODE = 1010 satisfies DbErrorCode;
+export type DbErrorCode = keyof typeof DB_ERROR_CODE;
 
 /**
- * 把 `invoke` 的拒绝值转成当前语言的句子。
- * 数据库错误是 `{ code: number }`；命令没注册或 panic 时仍可能是字符串或 `Error`。
+ * 把 `invoke` 的拒绝值转成当前语言的错误信息。
  * @param error `invoke` 拒绝的值
- * @returns 给界面显示的句子
+ * @returns 错误信息
  */
 export function dbErrorMessage(error: unknown) {
-  if (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'number') {
-    if (isDbErrorCode(error.code)) {
-      return dbErrorText[error.code];
-    }
-    return dbErrorText[INTERNAL_CODE];
-  }
-  if (typeof error === 'string' && error.length > 0) {
-    return error;
-  }
-  if (error instanceof Error && error.message.length > 0) {
-    return error.message;
-  }
-  return dbErrorText[INTERNAL_CODE];
+  return i18n.t(dbErrorKey(error), { ns: 'errors' });
 }
 
+/**
+ * 把 `invoke` 的拒绝值转成错误码。
+ * @param error 错误
+ * @returns 错误码
+ */
+function dbErrorKey(error: unknown) {
+  if (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'number') {
+    if (isDbErrorCode(error.code)) {
+      return DB_ERROR_CODE[error.code];
+    }
+  }
+  console.error(error);
+  return DB_ERROR_CODE[1010];
+}
+
+/**
+ * 判断是否为数据库错误码
+ * @param code 错误码
+ * @returns 是否为数据库错误码
+ */
 function isDbErrorCode(code: number): code is DbErrorCode {
-  return Object.hasOwn(dbErrorText, code);
+  return Object.hasOwn(DB_ERROR_CODE, code);
 }

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { DbStatus } from '../../bridge';
 import { dbErrorMessage, InvokeDbCreate, InvokeDbLock, InvokeDbStatus, InvokeDbUnlock } from '../../bridge';
 import styles from './index.module.css';
 
 export default function DbPanel() {
+  const { t } = useTranslation('db');
   const [status, setStatus] = useState<DbStatus | null>(null);
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -36,11 +38,18 @@ export default function DbPanel() {
     }
   }
 
-  const statusText = status === null ? '正在读取' : status.unlocked ? '已解锁' : status.exists ? '已锁定' : '未建库';
+  const statusText =
+    status === null
+      ? t('status.reading')
+      : status.unlocked
+        ? t('status.unlocked')
+        : status.exists
+          ? t('status.locked')
+          : t('status.missing');
 
   return (
     <section className={styles.panel}>
-      <h2>数据库</h2>
+      <h2>{t('title')}</h2>
       <p>{statusText}</p>
       {status !== null && !status.exists ? (
         <form
@@ -51,7 +60,7 @@ export default function DbPanel() {
           }}
         >
           <label className={styles.field}>
-            密码
+            {t('password')}
             <input
               type="password"
               autoComplete="new-password"
@@ -60,7 +69,7 @@ export default function DbPanel() {
             />
           </label>
           <label className={styles.field}>
-            再输入一次
+            {t('passwordConfirm')}
             <input
               type="password"
               autoComplete="new-password"
@@ -69,7 +78,7 @@ export default function DbPanel() {
             />
           </label>
           <button type="submit" disabled={busy}>
-            创建
+            {t('create')}
           </button>
         </form>
       ) : null}
@@ -82,7 +91,7 @@ export default function DbPanel() {
           }}
         >
           <label className={styles.field}>
-            密码
+            {t('password')}
             <input
               type="password"
               autoComplete="current-password"
@@ -91,13 +100,13 @@ export default function DbPanel() {
             />
           </label>
           <button type="submit" disabled={busy}>
-            解锁
+            {t('unlock')}
           </button>
         </form>
       ) : null}
       {status?.unlocked ? (
         <button type="button" disabled={busy} onClick={() => void run(() => InvokeDbLock())}>
-          锁定
+          {t('lock')}
         </button>
       ) : null}
       <p className={styles.message}>{message}</p>

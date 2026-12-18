@@ -52,6 +52,8 @@
     "cdylib",
     "chacha",
     "codegen",
+    "libsqlite",
+    "Lngs",
     "LXGW",
     "MSVC",
     "njsproj",

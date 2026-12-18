@@ -55,17 +55,17 @@ sudo apt install -y build-essential pkg-config perl
 
 目录是 `app_data_dir/data/db/`。Tauri 的 `app.path().app_data_dir()` 提供根目录，标识符是 `com.viclilei.precession`。
 
-| 平台 | `app_data_dir` |
-| --- | --- |
-| Windows | `%APPDATA%\com.viclilei.precession` |
-| macOS | `~/Library/Application Support/com.viclilei.precession` |
-| Linux | `$XDG_DATA_HOME/com.viclilei.precession`，未设置时是 `~/.local/share/com.viclilei.precession` |
+| 平台    | `app_data_dir`                                                                                |
+| ------- | --------------------------------------------------------------------------------------------- |
+| Windows | `%APPDATA%\com.viclilei.precession`                                                           |
+| macOS   | `~/Library/Application Support/com.viclilei.precession`                                       |
+| Linux   | `$XDG_DATA_HOME/com.viclilei.precession`，未设置时是 `~/.local/share/com.viclilei.precession` |
 
-| 文件 | 作用 |
-| --- | --- |
-| `data/db/data.sqlite` | SQLCipher 加密库。没有正确 DEK 时，文件头不是明文 SQLite 头 |
+| 文件                      | 作用                                                              |
+| ------------------------- | ----------------------------------------------------------------- |
+| `data/db/data.sqlite`     | SQLCipher 加密库。没有正确 DEK 时，文件头不是明文 SQLite 头       |
 | `data/db/key.header.json` | 密钥头：盐、Argon2id 参数、被 KEK 包装的 DEK。内容是一行紧凑 JSON |
-| `key.header.json.tmp` | 写头文件时的临时稿。写完立刻改名为 `key.header.json`，平时不留 |
+| `key.header.json.tmp`     | 写头文件时的临时稿。写完立刻改名为 `key.header.json`，平时不留    |
 
 `exists` 看的是这两个正式文件：库文件或密钥头有一个存在，就算已建库。两边都没有才允许创建。
 
@@ -73,10 +73,10 @@ sudo apt install -y build-essential pkg-config perl
 
 页加密和密码包装分成两步，避免把用户密码直接交给 SQLCipher。
 
-| 名称 | 长度 | 从哪来 | 放在哪 | 用来做什么 |
-| --- | --- | --- | --- | --- |
-| DEK | 32 字节 | 操作系统随机源 | 只在建库或解锁的调用栈里，`PRAGMA key` 之后丢掉 | SQLCipher 的页加密密钥 |
-| KEK | 32 字节 | 密码 + 盐，经 Argon2id 派生 | 用完即丢，不落盘 | 加密 / 解密 DEK |
+| 名称 | 长度    | 从哪来                      | 放在哪                                          | 用来做什么             |
+| ---- | ------- | --------------------------- | ----------------------------------------------- | ---------------------- |
+| DEK  | 32 字节 | 操作系统随机源              | 只在建库或解锁的调用栈里，`PRAGMA key` 之后丢掉 | SQLCipher 的页加密密钥 |
+| KEK  | 32 字节 | 密码 + 盐，经 Argon2id 派生 | 用完即丢，不落盘                                | 加密 / 解密 DEK        |
 
 开库语句是原始密钥形式：
 
@@ -101,15 +101,15 @@ KEK 只活在 `create_dek` / `decrypt_dek` 内部，不会交给开库。建库�
 
 直接写在 [`src-tauri/Cargo.toml`](../src-tauri/Cargo.toml) 里、为这次加密库加上的 crate 如下。`serde` / `serde_json` 和开发依赖 `tempfile` 原来就有，这里一并说明它们现在承担的角色。
 
-| Crate | 版本 | 作用 | 为什么需要 |
-| --- | --- | --- | --- |
-| `rusqlite` | 0.40，feature `bundled-sqlcipher-vendored-openssl` | Rust 侧的 SQLite 连接、执行 SQL、读行 | 后端要通过一个安全的 API 打开加密库。该 feature 让 `libsqlite3-sys` 从源码编译 SQLCipher，并用 `openssl-sys` 的 `vendored` 把 OpenSSL 编进二进制。桌面安装包因此不依赖用户机器上的 OpenSSL 或 SQLCipher |
-| `argon2` | 0.6 | Argon2id 从密码和盐派生 32 字节 KEK | 用户密码熵低。慢速、吃内存的派生让离线猜密码变贵。参数（内存、迭代、并行度、盐）写进密钥头，解开时按头里的数字重算 |
-| `chacha20poly1305` | 0.11 | XChaCha20-Poly1305 包装和解开 DEK | 密钥头必须能落在磁盘上，又不能出现裸 DEK。认证加密保证改一个字节就解不开，并且能发现密文被掉包 |
-| `rand` | 0.10 | `SysRng::try_fill_bytes` 生成 DEK、盐和 nonce | 页密钥、盐、每次包装的 nonce 都要来自操作系统随机源。nonce 重复会让同一把 KEK 下的密文露出规律 |
-| `zeroize` | 1 | `Zeroizing` / `Zeroize`，变量丢弃时把密钥字节擦成 0 | DEK、KEK、十六进制密钥和拼出来的 `PRAGMA` 语句会留在内存里。函数返回后，这些缓冲区要被清掉 |
-| `hex` | 0.4 | 把 32 字节 DEK 编成 64 个十六进制字符 | SQLCipher 的原始密钥语法只接受十六进制文本。原始字节里可能有引号和 0，不能直接拼进 SQL |
-| `base64` | 0.23 | 盐、nonce、密文写入 JSON 前用标准 Base64 编码，读回时先 `trim` 再解码 | 密钥头是文本文件。这三样都是任意字节，放进 JSON 字符串 |
+| Crate              | 版本                                               | 作用                                                                  | 为什么需要                                                                                                                                                                                              |
+| ------------------ | -------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rusqlite`         | 0.40，feature `bundled-sqlcipher-vendored-openssl` | Rust 侧的 SQLite 连接、执行 SQL、读行                                 | 后端要通过一个安全的 API 打开加密库。该 feature 让 `libsqlite3-sys` 从源码编译 SQLCipher，并用 `openssl-sys` 的 `vendored` 把 OpenSSL 编进二进制。桌面安装包因此不依赖用户机器上的 OpenSSL 或 SQLCipher |
+| `argon2`           | 0.6                                                | Argon2id 从密码和盐派生 32 字节 KEK                                   | 用户密码熵低。慢速、吃内存的派生让离线猜密码变贵。参数（内存、迭代、并行度、盐）写进密钥头，解开时按头里的数字重算                                                                                      |
+| `chacha20poly1305` | 0.11                                               | XChaCha20-Poly1305 包装和解开 DEK                                     | 密钥头必须能落在磁盘上，又不能出现裸 DEK。认证加密保证改一个字节就解不开，并且能发现密文被掉包                                                                                                          |
+| `rand`             | 0.10                                               | `SysRng::try_fill_bytes` 生成 DEK、盐和 nonce                         | 页密钥、盐、每次包装的 nonce 都要来自操作系统随机源。nonce 重复会让同一把 KEK 下的密文露出规律                                                                                                          |
+| `zeroize`          | 1                                                  | `Zeroizing` / `Zeroize`，变量丢弃时把密钥字节擦成 0                   | DEK、KEK、十六进制密钥和拼出来的 `PRAGMA` 语句会留在内存里。函数返回后，这些缓冲区要被清掉                                                                                                              |
+| `hex`              | 0.4                                                | 把 32 字节 DEK 编成 64 个十六进制字符                                 | SQLCipher 的原始密钥语法只接受十六进制文本。原始字节里可能有引号和 0，不能直接拼进 SQL                                                                                                                  |
+| `base64`           | 0.23                                               | 盐、nonce、密文写入 JSON 前用标准 Base64 编码，读回时先 `trim` 再解码 | 密钥头是文本文件。这三样都是任意字节，放进 JSON 字符串                                                                                                                                                  |
 
 ## 代码层次
 
