@@ -1,4 +1,4 @@
-import { readSetting, writeSetting } from '../bridge/settings';
+import { logError, readSetting, writeSetting } from '../bridge';
 
 /** 界面支持的语言。 */
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en-US'] as const;
@@ -76,8 +76,8 @@ async function loadSettings() {
     const [storedLanguage, storedTheme] = await Promise.all([readSetting(KEY_LANGUAGE), readSetting(KEY_THEME)]);
     language = parseLanguage(storedLanguage);
     theme = parseTheme(storedTheme);
-  } catch (error) {
-    console.error(error);
+  } catch (caught) {
+    logError(caught);
   }
 
   applyTheme();

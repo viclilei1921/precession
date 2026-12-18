@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from '../i18n';
+import { logError } from './log';
 
 /**
  * 数据库状态
@@ -89,7 +90,8 @@ function dbErrorKey(error: unknown) {
       return DB_ERROR_CODE[error.code];
     }
   }
-  console.error(error);
+
+  logError(error);
   return DB_ERROR_CODE[1010];
 }
 

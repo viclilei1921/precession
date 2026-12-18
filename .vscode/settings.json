@@ -54,6 +54,7 @@
     "codegen",
     "libsqlite",
     "Lngs",
+    "LOCALAPPDATA",
     "LXGW",
     "MSVC",
     "njsproj",

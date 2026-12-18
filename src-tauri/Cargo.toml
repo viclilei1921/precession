@@ -17,6 +17,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2.13", features = ["tray-icon"] }
 # 明文偏好。相对路径落在 app_data_dir，应用只打开 data/settings.json。
 tauri-plugin-store = "2.5.1"
+# 前后端共用日志。目标、级别和轮转在 src/log.rs。
+tauri-plugin-log = "2"
+log = "0.4"
 
 # --- 序列化 / JSON ---
 serde = { version = "1", features = ["derive"] }
@@ -24,7 +27,7 @@ serde_json = "1"
 
 # --- 档案加密库 ---
 # bundled-sqlcipher-vendored-openssl 会在编译期从源码构建 OpenSSL，再编进 SQLCipher。
-rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
 argon2 = "0.6"
 chacha20poly1305 = "0.11"
 rand = "0.10"

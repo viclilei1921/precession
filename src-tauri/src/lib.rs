@@ -1,12 +1,17 @@
 mod db;
+mod log;
 
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .plugin(log::plugin())
     .plugin(tauri_plugin_store::Builder::default().build())
     .setup(|app| {
+      log::install_panic_hook();
+      log::record_start();
+
       let dir = app.path().app_data_dir()?;
       app.manage(db::app_state(dir));
       Ok(())

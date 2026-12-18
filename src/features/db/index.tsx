@@ -31,7 +31,6 @@ export default function DbPanel() {
       setPasswordConfirm('');
       await refresh();
     } catch (error) {
-      console.log(error);
       setMessage(dbErrorMessage(error));
     } finally {
       setBusy(false);
