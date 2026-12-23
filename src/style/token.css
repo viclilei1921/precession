@@ -5,6 +5,35 @@
   /* 表面与文字。晴空：页面 #F6F9FC，侧栏 #E7EEF6，卡片白，主色 #635BFF。 */
   --background: oklch(98.07% 0.0051 247.9);
   --foreground: oklch(25.99% 0.0604 251.3);
+  --sidebar: oklch(94.61% 0.0131 251.6);
+  --card: oklch(100% 0 0);
+  --muted-foreground: oklch(50.5% 0.035 250);
+  --border: oklch(90.5% 0.012 252);
+  --primary: oklch(57.84% 0.2346 278.3);
+  --primary-foreground: oklch(100% 0 0);
+  --destructive: oklch(58.02% 0.2214 19.4);
+  --hover: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --ring: color-mix(in oklch, var(--primary) 45%, transparent);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+
+  /* 侧栏宽度 */
+  --sidebar-width: 220px;
+  --control-height: 36px;
 
   color-scheme: light;
 }
@@ -12,6 +41,11 @@
 html.dark {
   --background: oklch(25.99% 0.0604 251.3);
   --foreground: oklch(96.78% 0.0086 247.9);
+  --sidebar: oklch(22.5% 0.052 251.3);
+  --card: oklch(30.5% 0.058 251.3);
+  --muted-foreground: oklch(75% 0.03 250);
+  --border: oklch(36% 0.05 251.3);
+  --primary: oklch(67% 0.19 278.3);
 
   color-scheme: dark;
 }

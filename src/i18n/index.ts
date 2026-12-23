@@ -3,28 +3,52 @@ import { initReactI18next } from 'react-i18next';
 import type { Language, LanguagePreference } from '../settings';
 import { getLanguagePreference, SUPPORTED_LANGUAGES, writeLanguagePreference } from '../settings';
 import enUSCommon from './locales/en-US/common.json';
-import enUSDb from './locales/en-US/db.json';
 import enUSErrors from './locales/en-US/errors.json';
+import enUSGrowth from './locales/en-US/growth.json';
+import enUSHome from './locales/en-US/home.json';
+import enUSJournal from './locales/en-US/journal.json';
+import enUSLibrary from './locales/en-US/library.json';
+import enUSPlan from './locales/en-US/plan.json';
+import enUSSession from './locales/en-US/session.json';
+import enUSSettings from './locales/en-US/settings.json';
 import zhCNCommon from './locales/zh-CN/common.json';
-import zhCNDb from './locales/zh-CN/db.json';
 import zhCNErrors from './locales/zh-CN/errors.json';
+import zhCNGrowth from './locales/zh-CN/growth.json';
+import zhCNHome from './locales/zh-CN/home.json';
+import zhCNJournal from './locales/zh-CN/journal.json';
+import zhCNLibrary from './locales/zh-CN/library.json';
+import zhCNPlan from './locales/zh-CN/plan.json';
+import zhCNSession from './locales/zh-CN/session.json';
+import zhCNSettings from './locales/zh-CN/settings.json';
 
 const DEFAULT_LANGUAGE: Language = 'zh-CN';
 
-/** 命名空间 */
-const NAMESPACES = ['common', 'db', 'errors'] as const;
-
 const zhCN = {
   common: zhCNCommon,
-  db: zhCNDb,
-  errors: zhCNErrors
+  errors: zhCNErrors,
+  session: zhCNSession,
+  home: zhCNHome,
+  plan: zhCNPlan,
+  journal: zhCNJournal,
+  growth: zhCNGrowth,
+  library: zhCNLibrary,
+  settings: zhCNSettings
 };
 
 const enUS = {
   common: enUSCommon,
-  db: enUSDb,
-  errors: enUSErrors
+  errors: enUSErrors,
+  session: enUSSession,
+  home: enUSHome,
+  plan: enUSPlan,
+  journal: enUSJournal,
+  growth: enUSGrowth,
+  library: enUSLibrary,
+  settings: enUSSettings
 } satisfies typeof zhCN;
+
+/** 命名空间，取自中文资源对象的键 */
+const NAMESPACES = Object.keys(zhCN);
 
 const resources = {
   'zh-CN': zhCN,
@@ -78,7 +102,7 @@ export function setupI18n() {
     fallbackLng: DEFAULT_LANGUAGE,
     supportedLngs: [...SUPPORTED_LANGUAGES],
     defaultNS: 'common',
-    ns: [...NAMESPACES],
+    ns: NAMESPACES,
     interpolation: { escapeValue: false },
     initAsync: false,
     react: { useSuspense: false }

@@ -1,0 +1,1 @@
+export { createGrowthRoute } from './route';

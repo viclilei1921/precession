@@ -1,0 +1,1 @@
+export { createJournalRoute } from './route';

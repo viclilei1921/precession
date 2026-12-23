@@ -1,3 +1,25 @@
 {
-  "welcome": "欢迎使用 Precession"
+  "appName": "Precession",
+  "nav": {
+    "home": "首页",
+    "plan": "计划",
+    "journal": "手记",
+    "growth": "成长",
+    "library": "书库",
+    "settings": "设置"
+  },
+  "navGroup": {
+    "record": "记录",
+    "system": "系统"
+  },
+  "action": {
+    "show": "显示",
+    "hide": "隐藏",
+    "retry": "重试",
+    "backHome": "回到首页"
+  },
+  "errorPage": {
+    "title": "出了点问题",
+    "notFound": "找不到这个页面"
+  }
 }

@@ -1,0 +1,11 @@
+{
+  "createTitle": "创建加密库",
+  "createHint": "这里的记录存放在本机的加密库里。设一个密码来创建它，密码忘记后无法找回。",
+  "unlockTitle": "解锁加密库",
+  "unlockHint": "这里的记录存放在加密库里，输入密码后可见。",
+  "password": "密码",
+  "passwordConfirm": "再输入一次",
+  "create": "创建",
+  "unlock": "解锁",
+  "lock": "锁定"
+}

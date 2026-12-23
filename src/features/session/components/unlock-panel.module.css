@@ -1,0 +1,22 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 360px;
+  max-width: 100%;
+  padding: var(--space-6);
+  margin: var(--space-6) auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: 400;
+}
+
+.hint {
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}

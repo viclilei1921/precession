@@ -1,4 +1,5 @@
 {
+  "unknown": "Something went wrong. Please try again",
   "db": {
     "wrongPassword": "Incorrect password",
     "passwordMismatch": "The two passwords do not match",

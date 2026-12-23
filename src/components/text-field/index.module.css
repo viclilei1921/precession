@@ -1,0 +1,34 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  height: var(--control-height);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.control:focus-within {
+  outline: 2px solid var(--ring);
+  border-color: var(--primary);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-3);
+  outline: none;
+  background: transparent;
+  border: none;
+}

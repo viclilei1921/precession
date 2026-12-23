@@ -1,4 +1,5 @@
 {
+  "unknown": "出了点问题，请再试一次",
   "db": {
     "wrongPassword": "密码不正确",
     "passwordMismatch": "两次输入的密码不一致",

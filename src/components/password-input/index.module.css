@@ -1,0 +1,12 @@
+.toggle {
+  height: 100%;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+  background: transparent;
+  border: none;
+}
+
+.toggle:hover {
+  color: var(--foreground);
+}

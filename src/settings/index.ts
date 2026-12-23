@@ -1,4 +1,6 @@
-import { logError, readSetting, writeSetting } from '../bridge';
+import { useSyncExternalStore } from 'react';
+import { logError } from '../bridge/log';
+import { readSetting, writeSetting } from '../bridge/settings';
 
 /** 界面支持的语言。 */
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en-US'] as const;
@@ -9,19 +11,33 @@ export type Language = (typeof SUPPORTED_LANGUAGES)[number];
 /** 用户语言偏好。`system` 表示跟随系统语言。 */
 export type LanguagePreference = Language | 'system';
 
+/** 用户可选的语言偏好，含 `system`。 */
+export const LANGUAGE_PREFERENCES = ['system', ...SUPPORTED_LANGUAGES] as const;
+
 /** 界面支持的主题。 */
 export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const;
 
 /** 主题偏好。`system` 表示跟随系统浅色或深色。 */
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
+/** 当前全部偏好。每次变化都换成新对象，供 `useSyncExternalStore` 比较。 */
+export type Settings = {
+  language: LanguagePreference;
+  theme: ThemePreference;
+};
+
+/** 语言偏好 */
 const KEY_LANGUAGE = 'language';
+/** 主题偏好 */
 const KEY_THEME = 'theme';
 
+/** 系统主题 */
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
-
-let language: LanguagePreference = 'system';
-let theme: ThemePreference = 'system';
+/** 监听器 */
+const listeners = new Set<() => void>();
+/** 设置 */
+let settings: Settings = { language: 'system', theme: 'system' };
+/** 打开设置文件 */
 let opening: Promise<void> | undefined;
 
 /**
@@ -33,9 +49,27 @@ export function setupSettings() {
   return opening;
 }
 
+/** 订阅偏好变化。返回取消订阅的函数。 */
+export function subscribeSettings(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** 当前全部偏好。 */
+export function getSettings() {
+  return settings;
+}
+
+/** 在组件里读偏好，变化时重新渲染。 */
+export function useSettings() {
+  return useSyncExternalStore(subscribeSettings, getSettings);
+}
+
 /** 已保存的语言偏好。还没读过文件时是 `system`。 */
 export function getLanguagePreference() {
-  return language;
+  return settings.language;
 }
 
 /**
@@ -48,12 +82,12 @@ export async function writeLanguagePreference(next: LanguagePreference) {
   }
 
   await writeSetting(KEY_LANGUAGE, next);
-  language = next;
+  update({ language: next });
 }
 
 /** 当前主题偏好。 */
 export function getTheme() {
-  return theme;
+  return settings.theme;
 }
 
 /**
@@ -66,7 +100,7 @@ export async function setTheme(next: ThemePreference) {
   }
 
   await writeSetting(KEY_THEME, next);
-  theme = next;
+  update({ theme: next });
   applyTheme();
 }
 
@@ -74,18 +108,24 @@ export async function setTheme(next: ThemePreference) {
 async function loadSettings() {
   try {
     const [storedLanguage, storedTheme] = await Promise.all([readSetting(KEY_LANGUAGE), readSetting(KEY_THEME)]);
-    language = parseLanguage(storedLanguage);
-    theme = parseTheme(storedTheme);
+    update({ language: parseLanguage(storedLanguage), theme: parseTheme(storedTheme) });
   } catch (caught) {
     logError(caught);
   }
 
   applyTheme();
   systemTheme.addEventListener('change', () => {
-    if (theme === 'system') {
+    if (settings.theme === 'system') {
       applyTheme();
     }
   });
+}
+
+function update(patch: Partial<Settings>) {
+  settings = { ...settings, ...patch };
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 /** 解析语言偏好。 */
@@ -100,7 +140,7 @@ function parseTheme(value: unknown): ThemePreference {
 
 /** 判断是否为语言偏好。 */
 function isLanguagePreference(value: unknown): value is LanguagePreference {
-  return value === 'system' || SUPPORTED_LANGUAGES.some((item) => item === value);
+  return LANGUAGE_PREFERENCES.some((item) => item === value);
 }
 
 /** 判断是否为主题偏好。 */
@@ -110,6 +150,6 @@ function isThemePreference(value: unknown): value is ThemePreference {
 
 /** 深色时给 `<html>` 加上 `dark`。浅色时去掉。`system` 看系统设置。 */
 function applyTheme() {
-  const dark = theme === 'dark' || (theme === 'system' && systemTheme.matches);
+  const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemTheme.matches);
   document.documentElement.classList.toggle('dark', dark);
 }

@@ -1,0 +1,11 @@
+{
+  "createTitle": "Create encrypted library",
+  "createHint": "These records are kept in an encrypted library on this device. Set a password to create it. A forgotten password cannot be recovered.",
+  "unlockTitle": "Unlock library",
+  "unlockHint": "These records are kept in the encrypted library. Enter your password to see them.",
+  "password": "Password",
+  "passwordConfirm": "Enter it again",
+  "create": "Create",
+  "unlock": "Unlock",
+  "lock": "Lock"
+}

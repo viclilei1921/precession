@@ -1,3 +1,25 @@
 {
-  "welcome": "Welcome to Precession"
+  "appName": "Precession",
+  "nav": {
+    "home": "Home",
+    "plan": "Plans",
+    "journal": "Journal",
+    "growth": "Growth",
+    "library": "Library",
+    "settings": "Settings"
+  },
+  "navGroup": {
+    "record": "Records",
+    "system": "System"
+  },
+  "action": {
+    "show": "Show",
+    "hide": "Hide",
+    "retry": "Retry",
+    "backHome": "Back to home"
+  },
+  "errorPage": {
+    "title": "Something went wrong",
+    "notFound": "Page not found"
+  }
 }
