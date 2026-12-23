@@ -18,6 +18,12 @@
     "retry": "重试",
     "backHome": "回到首页"
   },
+  "window": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "close": "关闭"
+  },
   "errorPage": {
     "title": "出了点问题",
     "notFound": "找不到这个页面"

@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { logError } from '../bridge/log';
 import { readSetting, writeSetting } from '../bridge/settings';
+import { setWindowBackgroundColor } from '../bridge/window';
+
+/** 浅色窗口底，对应 `--background` / `#F6F9FC`。 */
+const LIGHT_WINDOW_BACKGROUND: [number, number, number, number] = [246, 249, 252, 255];
+/** 深色窗口底，对应深色 `--background` / `#0A2540`。 */
+const DARK_WINDOW_BACKGROUND: [number, number, number, number] = [10, 37, 64, 255];
 
 /** 界面支持的语言。 */
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en-US'] as const;
@@ -148,8 +154,11 @@ function isThemePreference(value: unknown): value is ThemePreference {
   return THEME_PREFERENCES.some((item) => item === value);
 }
 
-/** 深色时给 `<html>` 加上 `dark`。浅色时去掉。`system` 看系统设置。 */
+/** 深色时给 `<html>` 加上 `dark`。浅色时去掉。`system` 看系统设置。窗口底色一起改，避免标题栏一带露色。 */
 function applyTheme() {
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemTheme.matches);
   document.documentElement.classList.toggle('dark', dark);
+  void setWindowBackgroundColor(dark ? DARK_WINDOW_BACKGROUND : LIGHT_WINDOW_BACKGROUND).catch((caught: unknown) => {
+    logError(caught, 'window');
+  });
 }

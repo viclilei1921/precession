@@ -33,6 +33,7 @@
 
   /* 侧栏宽度 */
   --sidebar-width: 220px;
+  --titlebar-height: 32px;
   --control-height: 36px;
 
   color-scheme: light;

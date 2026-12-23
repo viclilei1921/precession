@@ -1,5 +1,8 @@
 mod db;
 mod log;
+mod window;
+#[cfg(target_os = "macos")]
+mod zoom;
 
 use tauri::Manager;
 
@@ -14,6 +17,7 @@ pub fn run() {
 
       let dir = app.path().app_data_dir()?;
       app.manage(db::app_state(dir));
+      window::create_main(app)?;
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![

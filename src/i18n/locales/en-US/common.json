@@ -18,6 +18,12 @@
     "retry": "Retry",
     "backHome": "Back to home"
   },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
+  },
   "errorPage": {
     "title": "Something went wrong",
     "notFound": "Page not found"

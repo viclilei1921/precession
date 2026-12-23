@@ -36,6 +36,18 @@ hex = "0.4"
 base64 = "0.23"
 thiserror = "2"
 
+# macOS 透明标题栏要直接改 NSWindow 背景色；窗口 zoom 要改走 animator，页面才能跟着放大。
+[target."cfg(target_os = \"macos\")".dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", features = [
+  "NSAnimationContext",
+  "NSColor",
+  "NSWindow",
+  "objc2-core-foundation",
+  "objc2-quartz-core",
+] }
+objc2-foundation = { version = "0.3.2", features = ["NSGeometry"] }
+objc2-quartz-core = { version = "0.3.2", features = ["CAMediaTimingFunction"] }
 
 # 只在跑测试、写 example、跑 benchmark 时编译进来
 [dev-dependencies]
