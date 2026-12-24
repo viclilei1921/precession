@@ -1,0 +1,49 @@
+.toolbar {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-end;
+  margin-bottom: var(--space-5);
+}
+
+.toolbar > :first-child {
+  flex: 1;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+}
+
+.done {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+.meta {
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}

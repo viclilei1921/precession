@@ -37,6 +37,7 @@ zeroize = "1"
 hex = "0.4"
 base64 = "0.23"
 thiserror = "2"
+uuid = { version = "1.30.0", features = ["v4"] }
 
 # macOS 透明标题栏要直接改 NSWindow 背景色；窗口 zoom 要改走 animator，页面才能跟着放大。
 [target."cfg(target_os = \"macos\")".dependencies]

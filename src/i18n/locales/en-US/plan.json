@@ -1,4 +1,10 @@
 {
   "title": "Plans",
-  "empty": "No plans yet"
+  "empty": "No plans yet",
+  "loading": "Loading plans",
+  "newTitle": "New plan",
+  "newPlaceholder": "Write something to do",
+  "create": "Add",
+  "complete": "Complete",
+  "delete": "Delete"
 }

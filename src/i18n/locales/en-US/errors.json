@@ -15,5 +15,21 @@
   },
   "sys": {
     "read": "Cannot read device information"
+  },
+  "plan": {
+    "titleEmpty": "Title cannot be empty",
+    "stepTitleEmpty": "Step title cannot be empty",
+    "statusInvalid": "Status is invalid",
+    "nameEmpty": "Name cannot be empty",
+    "nameTaken": "Name is already used",
+    "groupProtected": "System lists cannot be deleted",
+    "parentInvalid": "Parent plan is invalid",
+    "repeatInvalid": "Repeat rule is invalid",
+    "commentEmpty": "Comment cannot be empty",
+    "notFound": "Plan does not exist",
+    "referencedMissing": "Referenced item does not exist",
+    "locked": "Database is locked",
+    "extraInvalid": "Extra field is invalid",
+    "internal": "Operation failed"
   }
 }

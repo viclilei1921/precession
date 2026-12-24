@@ -35,6 +35,8 @@ use super::state::DbState;
 /// # examples
 ///
 /// ```rust
+/// use std::path::PathBuf;
+///
 /// let db = DbState::new(PathBuf::from("test"));
 /// let (dek, header) = create_dek("test-password", 8, 1, 1).expect("create dek");
 /// create_db(&db, &dek, &header).expect("create");
@@ -99,6 +101,8 @@ pub(super) fn create_db(state: &DbState, dek: &[u8; DEK_LEN], header: &str) -> R
 /// # examples
 ///
 /// ```rust
+/// use std::path::PathBuf;
+///
 /// let db = DbState::new(PathBuf::from("test"));
 /// let (dek, header) = create_dek("test-password", 8, 1, 1).expect("create dek");
 /// create_db(&db, &dek, &header).expect("create");

@@ -1,4 +1,10 @@
 {
   "title": "计划",
-  "empty": "还没有计划"
+  "empty": "还没有计划",
+  "loading": "正在读取计划",
+  "newTitle": "新计划",
+  "newPlaceholder": "写下一件要做的事",
+  "create": "添加",
+  "complete": "完成",
+  "delete": "删除"
 }

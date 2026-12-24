@@ -1,6 +1,9 @@
 /**
  * Rust 错误码到 `errors` 语言包键的对照。码是协议，已经发出的不再改。
- * 每个 Rust 模块占一个千位段：1xxx 是数据库。新模块往后追加。
+ * 每个 Rust 模块占一个千位段：1xxx 数据库，2xxx 系统，3xxx 计划。新模块往后追加。
+ *
+ * @remarks
+ * 前端只根据数字码查语言包，不使用 Rust 的错误句子。
  */
 const ERROR_KEYS = {
   1001: 'db.wrongPassword',
@@ -14,7 +17,21 @@ const ERROR_KEYS = {
   1009: 'db.io',
   1010: 'db.internal',
   1011: 'db.alreadyUnlocked',
-  2001: 'sys.read'
+  2001: 'sys.read',
+  3001: 'plan.titleEmpty',
+  3002: 'plan.stepTitleEmpty',
+  3003: 'plan.statusInvalid',
+  3004: 'plan.nameEmpty',
+  3005: 'plan.nameTaken',
+  3006: 'plan.groupProtected',
+  3007: 'plan.parentInvalid',
+  3008: 'plan.repeatInvalid',
+  3009: 'plan.commentEmpty',
+  3010: 'plan.notFound',
+  3011: 'plan.referencedMissing',
+  3012: 'plan.locked',
+  3013: 'plan.extraInvalid',
+  3014: 'plan.internal'
 } as const;
 
 /** 认得的错误，加上兜底的 `unknown`。也是 `errors` 语言包里的键。 */

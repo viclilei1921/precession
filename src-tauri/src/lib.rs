@@ -1,6 +1,8 @@
 mod db;
 mod log;
+mod plan;
 mod sys;
+mod utils;
 mod window;
 
 use tauri::Manager;
@@ -32,7 +34,20 @@ pub fn run() {
       sys::commands::sys_networks,
       sys::commands::sys_gpus,
       sys::commands::sys_temperatures,
-      sys::commands::sys_product
+      sys::commands::sys_product,
+      plan::commands::plan_list,
+      plan::commands::plan_get,
+      plan::commands::plan_create,
+      plan::commands::plan_update,
+      plan::commands::plan_complete,
+      plan::commands::plan_delete,
+      plan::commands::plan_group_list,
+      plan::commands::plan_group_create,
+      plan::commands::plan_group_update,
+      plan::commands::plan_group_delete,
+      plan::commands::plan_comment_create,
+      plan::commands::plan_comment_update,
+      plan::commands::plan_comment_delete
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

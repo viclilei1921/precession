@@ -132,4 +132,8 @@ flowchart TB
 3. **文件层** [`db/storage.rs`](../src-tauri/src/db/storage.rs) 建目录、喂 `PRAGMA key`、建探针表、写密钥头。
 4. **加密层** [`db/crypto/`](../src-tauri/src/db/crypto) 生成 DEK、派生 KEK、包装和解开。
 
-业务表以后从会话层进去，不从命令层直接拿 `Connection`。入口是 `DbState::with_migrators` 和 `DbState::with_conn`。
+业务表从会话层进去，不从命令层直接拿 `Connection`。入口是 `DbState::with_conn`。
+
+建库和解锁成功后，[`db/migrate.rs`](../src-tauri/src/db/migrate.rs) 会按文件名顺序执行 [`src-tauri/migrations`](../src-tauri/migrations) 里的 SQLite 脚本。已执行的版本记在 `schema_migrations`，同一版本不会再跑。已落地的脚本不要改，以后改表只追加新文件。
+
+云端 PostgreSQL 契约在 [`docs/migrations`](../docs/migrations)。桌面端不执行这些脚本。两边表名和列名对齐，只换引擎类型。

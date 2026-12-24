@@ -11,10 +11,8 @@ use super::constants::{DATA_DIR, DB_DIR, DB_HEADER, DB_SQLITE, KDF_M_KIB, KDF_P,
 use super::crypto::{create_dek, decrypt_dek};
 use super::dto::DbStatus;
 use super::error::DbError;
+use super::migrate;
 use super::storage::{create_db, open_db, remove_create_artifacts};
-
-/// 业务模块的建表迁移。建库或解锁、连接就绪后调用。
-type SchemaMigrator = fn(&Connection) -> Result<(), DbError>;
 
 /// 已解锁的会话。只留当前这条连接。
 struct Session {
@@ -30,11 +28,10 @@ pub struct DbState {
   pub(super) sqlite: PathBuf,
   pub(super) header: PathBuf,
   session: Arc<Mutex<Option<Session>>>,
-  migrators: Vec<SchemaMigrator>,
 }
 
 impl DbState {
-  /// 目录是 `app_data_dir/data/db`。会话为空，迁移列表为空。
+  /// 目录是 `app_data_dir/data/db`。会话为空。
   ///
   /// # parameters
   ///
@@ -47,24 +44,13 @@ impl DbState {
   /// # examples
   ///
   /// ```rust
+  /// use std::path::PathBuf;
+  ///
   /// let db = DbState::new(PathBuf::from("test"));
   /// ```
-  pub(super) fn new(app_data_dir: PathBuf) -> Self {
+  pub(crate) fn new(app_data_dir: PathBuf) -> Self {
     let dir = app_data_dir.join(DATA_DIR).join(DB_DIR);
-    Self {
-      sqlite: dir.join(DB_SQLITE),
-      header: dir.join(DB_HEADER),
-      dir,
-      session: Arc::new(Mutex::new(None)),
-      migrators: Vec::new(),
-    }
-  }
-
-  /// 换上业务表迁移。现在还没有业务表，列表保持为空。
-  #[allow(dead_code)]
-  pub(super) fn with_migrators(mut self, migrators: Vec<SchemaMigrator>) -> Self {
-    self.migrators = migrators;
-    self
+    Self { sqlite: dir.join(DB_SQLITE), header: dir.join(DB_HEADER), dir, session: Arc::new(Mutex::new(None)) }
   }
 
   /// 获取库状态
@@ -106,10 +92,12 @@ impl DbState {
   /// # examples
   ///
   /// ```rust
+  /// use std::path::PathBuf;
+  ///
   /// let db = DbState::new(PathBuf::from("test"));
   /// db.create("test-password", "test-password").expect("create");
   /// ```
-  pub(super) fn create(&self, password: &str, password_confirm: &str) -> Result<(), DbError> {
+  pub(crate) fn create(&self, password: &str, password_confirm: &str) -> Result<(), DbError> {
     // 校验库是否存在
     let DbStatus { exists, unlocked } = self.status();
     if exists || unlocked {
@@ -138,13 +126,11 @@ impl DbState {
 
     drop(dek);
 
-    // 按注册顺序跑迁移。失败时先关连接，再删掉本次留下的文件。
-    for migrate in &self.migrators {
-      if let Err(err) = migrate(&conn) {
-        drop(conn);
-        remove_create_artifacts(self);
-        return Err(err);
-      }
+    // 跑迁移。失败时先关连接，再删掉本次留下的文件。
+    if let Err(err) = migrate::apply(&conn) {
+      drop(conn);
+      remove_create_artifacts(self);
+      return Err(err);
     }
 
     // 创建会话
@@ -187,6 +173,8 @@ impl DbState {
   /// # examples
   ///
   /// ```rust
+  /// use std::path::PathBuf;
+  ///
   /// let db = DbState::new(PathBuf::from("test"));
   /// db.unlock("test-password").expect("unlock");
   /// ```
@@ -214,10 +202,7 @@ impl DbState {
 
     drop(dek);
 
-    // 应用迁移 - 不需要返回结果，直接应用
-    for migrate in &self.migrators {
-      migrate(&conn)?;
-    }
+    migrate::apply(&conn)?;
 
     *self.session.lock().expect("db session") = Some(Session { conn });
     Ok(())
@@ -244,19 +229,19 @@ impl DbState {
   /// # examples
   ///
   /// ```rust
+  /// use std::path::PathBuf;
+  ///
   /// let db = DbState::new(PathBuf::from("test"));
   /// db.lock().expect("lock");
   /// ```
-  pub(super) fn lock(&self) -> Result<(), DbError> {
+  pub(crate) fn lock(&self) -> Result<(), DbError> {
     *self.session.lock().expect("db session") = None;
     Ok(())
   }
 
   /// 在已解锁的连接上执行一次操作。未解锁时返回 `Locked`。
   ///
-  /// 业务表接上之前，只有测试会调用它。
-  #[allow(dead_code)]
-  pub(super) fn with_conn<T, E>(&self, work: impl FnOnce(&Connection) -> Result<T, E>) -> Result<T, E>
+  pub fn with_conn<T, E>(&self, work: impl FnOnce(&Connection) -> Result<T, E>) -> Result<T, E>
   where
     E: From<DbError>,
   {
@@ -306,6 +291,13 @@ mod tests {
       })
       .expect("probe failed!!!!");
     assert_eq!(probe, PROBE_VALUE);
+
+    let versions: i64 = db
+      .with_conn(|conn| {
+        conn.query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| row.get(0)).map_err(|_| DbError::Internal)
+      })
+      .expect("migrations");
+    assert_eq!(versions, 2);
 
     // 校验sqlite文件
     let bytes = std::fs::read(&db.sqlite).expect("read sqlite failed!!!");
