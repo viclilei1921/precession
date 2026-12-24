@@ -14,12 +14,6 @@ use crate::utils::{new_id, now_unix_ms};
 const PLAN_COLUMNS: &str = "id, title, body, status, priority, scheduled_at, due_at, completed_at, result, locked,
   highlight, group_id, parent_id, all_day, archived, sort, time_zone, extra, created_at, updated_at";
 
-/// 记下数据库错误，对外只返回内部失败。
-fn db_fail(context: &str, err: rusqlite::Error) -> PlanError {
-  log::error!("{context}: {err}");
-  PlanError::Internal
-}
-
 /// 是否是唯一约束冲突，用来识别清单重名。
 fn is_constraint(err: &rusqlite::Error) -> bool {
   matches!(err, rusqlite::Error::SqliteFailure(code, _) if code.code == rusqlite::ErrorCode::ConstraintViolation)
@@ -86,7 +80,7 @@ pub(super) fn exists(conn: &Connection, id: &str) -> Result<bool, rusqlite::Erro
 
 /// 未删除的计划是否存在。数据库错误收成计划错误。
 pub(super) fn plan_exists(conn: &Connection, id: &str) -> Result<bool, PlanError> {
-  exists(conn, id).map_err(|err| db_fail("plan exists", err))
+  exists(conn, id).map_err(|err| PlanError::internal("plan exists", err))
 }
 
 /// 未删除的清单是否存在。
@@ -96,7 +90,7 @@ pub(super) fn group_exists(conn: &Connection, id: &str) -> Result<bool, PlanErro
       row.get(0)
     })
     .optional()
-    .map_err(|err| db_fail("plan group", err))?;
+    .map_err(|err| PlanError::internal("plan group", err))?;
   Ok(found.is_some())
 }
 
@@ -107,7 +101,7 @@ pub(super) fn parent_of(conn: &Connection, id: &str) -> Result<Option<Option<Str
       row.get(0)
     })
     .optional()
-    .map_err(|err| db_fail("plan parent", err))
+    .map_err(|err| PlanError::internal("plan parent", err))
 }
 
 /// 列出未删除的计划。不带评论。
@@ -128,7 +122,7 @@ pub(super) fn create(conn: &Connection, input: &PlanInput) -> Result<Plan, PlanE
   let id = new_id();
   let now = now_unix_ms();
   let extra = extra_text(&input.extra)?;
-  let tx = conn.unchecked_transaction().map_err(|err| db_fail("plan create tx", err))?;
+  let tx = conn.unchecked_transaction().map_err(|err| PlanError::internal("plan create tx", err))?;
   tx.execute(
     "INSERT INTO plan
        (id, title, body, status, priority, scheduled_at, due_at, result, locked, highlight,
@@ -155,12 +149,12 @@ pub(super) fn create(conn: &Connection, input: &PlanInput) -> Result<Plan, PlanE
       now
     ],
   )
-  .map_err(|err| db_fail("plan create", err))?;
+  .map_err(|err| PlanError::internal("plan create", err))?;
   replace_steps(&tx, &id, &input.steps)?;
   replace_repeat(&tx, &id, input.repeat.as_ref(), now)?;
   replace_reminders(&tx, &id, &input.reminders, now)?;
   replace_refs(&tx, &id, Some(&input.member_ids), Some(&input.tag_ids), Some(&input.place_ids))?;
-  tx.commit().map_err(|err| db_fail("plan create commit", err))?;
+  tx.commit().map_err(|err| PlanError::internal("plan create commit", err))?;
   get(conn, &id)
 }
 
@@ -191,7 +185,7 @@ pub(super) fn update(conn: &Connection, id: &str, patch: &PlanPatch) -> Result<P
     extra_text(&current.extra)?
   };
 
-  let tx = conn.unchecked_transaction().map_err(|err| db_fail("plan update tx", err))?;
+  let tx = conn.unchecked_transaction().map_err(|err| PlanError::internal("plan update tx", err))?;
   let n = tx
     .execute(
       "UPDATE plan SET title = ?1, body = ?2, status = ?3, priority = ?4, scheduled_at = ?5, due_at = ?6,
@@ -219,7 +213,7 @@ pub(super) fn update(conn: &Connection, id: &str, patch: &PlanPatch) -> Result<P
         id
       ],
     )
-    .map_err(|err| db_fail("plan update", err))?;
+    .map_err(|err| PlanError::internal("plan update", err))?;
   if n == 0 {
     return Err(PlanError::NotFound);
   }
@@ -239,7 +233,7 @@ pub(super) fn update(conn: &Connection, id: &str, patch: &PlanPatch) -> Result<P
     patch.tag_ids.as_deref(),
     patch.place_ids.as_deref(),
   )?;
-  tx.commit().map_err(|err| db_fail("plan update commit", err))?;
+  tx.commit().map_err(|err| PlanError::internal("plan update commit", err))?;
   get(conn, id)
 }
 
@@ -251,7 +245,7 @@ pub(super) fn complete(conn: &Connection, id: &str, status: &str, result: &str, 
        WHERE id = ?4 AND deleted_at IS NULL",
       params![status, result, now, id],
     )
-    .map_err(|err| db_fail("plan complete", err))?;
+    .map_err(|err| PlanError::internal("plan complete", err))?;
   if n == 0 {
     return Err(PlanError::NotFound);
   }
@@ -261,13 +255,13 @@ pub(super) fn complete(conn: &Connection, id: &str, status: &str, result: &str, 
 /// 软删计划，清步骤/重复/提醒/评论和共用引用，子计划 `parent_id` 置空。
 pub(super) fn delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
   let now = now_unix_ms();
-  let tx = conn.unchecked_transaction().map_err(|err| db_fail("plan delete tx", err))?;
+  let tx = conn.unchecked_transaction().map_err(|err| PlanError::internal("plan delete tx", err))?;
   let n = tx
     .execute(
       "UPDATE plan SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
       params![now, id],
     )
-    .map_err(|err| db_fail("plan delete", err))?;
+    .map_err(|err| PlanError::internal("plan delete", err))?;
   if n == 0 {
     return Err(PlanError::NotFound);
   }
@@ -275,13 +269,16 @@ pub(super) fn delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
     "UPDATE plan SET parent_id = NULL, updated_at = ?1 WHERE parent_id = ?2",
     params![now, id],
   )
-  .map_err(|err| db_fail("plan children", err))?;
-  tx.execute("DELETE FROM plan_step WHERE plan_id = ?1", [id]).map_err(|err| db_fail("plan steps", err))?;
-  tx.execute("DELETE FROM plan_repeat WHERE plan_id = ?1", [id]).map_err(|err| db_fail("plan repeat", err))?;
-  tx.execute("DELETE FROM plan_reminder WHERE plan_id = ?1", [id]).map_err(|err| db_fail("plan reminders", err))?;
-  tx.execute("DELETE FROM plan_comment WHERE plan_id = ?1", [id]).map_err(|err| db_fail("plan comments", err))?;
+  .map_err(|err| PlanError::internal("plan children", err))?;
+  tx.execute("DELETE FROM plan_step WHERE plan_id = ?1", [id]).map_err(|err| PlanError::internal("plan steps", err))?;
+  tx.execute("DELETE FROM plan_repeat WHERE plan_id = ?1", [id])
+    .map_err(|err| PlanError::internal("plan repeat", err))?;
+  tx.execute("DELETE FROM plan_reminder WHERE plan_id = ?1", [id])
+    .map_err(|err| PlanError::internal("plan reminders", err))?;
+  tx.execute("DELETE FROM plan_comment WHERE plan_id = ?1", [id])
+    .map_err(|err| PlanError::internal("plan comments", err))?;
   clear_refs(&tx, id)?;
-  tx.commit().map_err(|err| db_fail("plan delete commit", err))?;
+  tx.commit().map_err(|err| PlanError::internal("plan delete commit", err))?;
   Ok(())
 }
 
@@ -292,7 +289,7 @@ pub(super) fn group_list(conn: &Connection) -> Result<Vec<PlanGroup>, PlanError>
       "SELECT id, name, color, system, sort, created_at, updated_at
        FROM plan_group WHERE deleted_at IS NULL ORDER BY sort, created_at",
     )
-    .map_err(|err| db_fail("plan group list", err))?;
+    .map_err(|err| PlanError::internal("plan group list", err))?;
   let rows = stmt
     .query_map([], |row| {
       Ok(PlanGroup {
@@ -305,8 +302,8 @@ pub(super) fn group_list(conn: &Connection) -> Result<Vec<PlanGroup>, PlanError>
         updated_at: row.get(6)?,
       })
     })
-    .map_err(|err| db_fail("plan group list", err))?;
-  rows.collect::<Result<Vec<_>, _>>().map_err(|err| db_fail("plan group list", err))
+    .map_err(|err| PlanError::internal("plan group list", err))?;
+  rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan group list", err))
 }
 
 /// 读取一条未删除的清单。
@@ -330,7 +327,7 @@ pub(super) fn group_get(conn: &Connection, id: &str) -> Result<PlanGroup, PlanEr
     )
     .map_err(|err| match err {
       rusqlite::Error::QueryReturnedNoRows => PlanError::NotFound,
-      other => db_fail("plan group get", other),
+      other => PlanError::internal("plan group get", other),
     })
 }
 
@@ -346,7 +343,7 @@ pub(super) fn group_create(conn: &Connection, input: &PlanGroupInput) -> Result<
     )
     .map_err(
       |err| {
-        if is_constraint(&err) { PlanError::NameTaken } else { db_fail("plan group create", err) }
+        if is_constraint(&err) { PlanError::NameTaken } else { PlanError::internal("plan group create", err) }
       },
     )?;
   group_get(conn, &id)
@@ -366,7 +363,7 @@ pub(super) fn group_update(conn: &Connection, id: &str, patch: &PlanGroupPatch) 
     )
     .map_err(
       |err| {
-        if is_constraint(&err) { PlanError::NameTaken } else { db_fail("plan group update", err) }
+        if is_constraint(&err) { PlanError::NameTaken } else { PlanError::internal("plan group update", err) }
       },
     )?;
   group_get(conn, id)
@@ -375,13 +372,13 @@ pub(super) fn group_update(conn: &Connection, id: &str, patch: &PlanGroupPatch) 
 /// 软删清单，并把计划的 `group_id` 置空。
 pub(super) fn group_delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
   let now = now_unix_ms();
-  let tx = conn.unchecked_transaction().map_err(|err| db_fail("plan group delete tx", err))?;
+  let tx = conn.unchecked_transaction().map_err(|err| PlanError::internal("plan group delete tx", err))?;
   let n = tx
     .execute(
       "UPDATE plan_group SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
       params![now, id],
     )
-    .map_err(|err| db_fail("plan group delete", err))?;
+    .map_err(|err| PlanError::internal("plan group delete", err))?;
   if n == 0 {
     return Err(PlanError::NotFound);
   }
@@ -389,8 +386,8 @@ pub(super) fn group_delete(conn: &Connection, id: &str) -> Result<(), PlanError>
     "UPDATE plan SET group_id = NULL, updated_at = ?1 WHERE group_id = ?2",
     params![now, id],
   )
-  .map_err(|err| db_fail("plan group detach", err))?;
-  tx.commit().map_err(|err| db_fail("plan group delete commit", err))?;
+  .map_err(|err| PlanError::internal("plan group detach", err))?;
+  tx.commit().map_err(|err| PlanError::internal("plan group delete commit", err))?;
   Ok(())
 }
 
@@ -403,7 +400,7 @@ pub(super) fn comment_create(conn: &Connection, plan_id: &str, body: &str) -> Re
       "INSERT INTO plan_comment (id, plan_id, body, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
       params![id, plan_id, body, now],
     )
-    .map_err(|err| db_fail("plan comment create", err))?;
+    .map_err(|err| PlanError::internal("plan comment create", err))?;
   comment_get(conn, &id)
 }
 
@@ -415,7 +412,7 @@ pub(super) fn comment_update(conn: &Connection, id: &str, body: &str) -> Result<
       "UPDATE plan_comment SET body = ?1, updated_at = ?2 WHERE id = ?3",
       params![body, now, id],
     )
-    .map_err(|err| db_fail("plan comment update", err))?;
+    .map_err(|err| PlanError::internal("plan comment update", err))?;
   if n == 0 {
     return Err(PlanError::NotFound);
   }
@@ -424,8 +421,9 @@ pub(super) fn comment_update(conn: &Connection, id: &str, body: &str) -> Result<
 
 /// 删除一条评论。
 pub(super) fn comment_delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
-  let n =
-    conn.execute("DELETE FROM plan_comment WHERE id = ?1", [id]).map_err(|err| db_fail("plan comment delete", err))?;
+  let n = conn
+    .execute("DELETE FROM plan_comment WHERE id = ?1", [id])
+    .map_err(|err| PlanError::internal("plan comment delete", err))?;
   if n == 0 {
     return Err(PlanError::NotFound);
   }
@@ -449,9 +447,10 @@ fn query(
        AND (?4 IS NULL OR group_id = ?4)
      ORDER BY COALESCE(scheduled_at, created_at), sort, created_at"
   );
-  let mut stmt = conn.prepare(&sql).map_err(|err| db_fail("plan list", err))?;
-  let rows = stmt.query_map(params![id, from, to, group_id], map_plan).map_err(|err| db_fail("plan list", err))?;
-  let mut items = rows.collect::<Result<Vec<_>, _>>().map_err(|err| db_fail("plan list", err))?;
+  let mut stmt = conn.prepare(&sql).map_err(|err| PlanError::internal("plan list", err))?;
+  let rows =
+    stmt.query_map(params![id, from, to, group_id], map_plan).map_err(|err| PlanError::internal("plan list", err))?;
+  let mut items = rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan list", err))?;
   for item in &mut items {
     fill_related(conn, item)?;
   }
@@ -462,7 +461,7 @@ fn query(
 fn fill_related(conn: &Connection, plan: &mut Plan) -> Result<(), PlanError> {
   if let Some(extra) = &plan.extra {
     if !extra.is_object() {
-      return Err(PlanError::Internal);
+      return Err(PlanError::internal("plan extra", "扩展字段不是 JSON 对象"));
     }
   }
   plan.steps = steps_for(conn, &plan.id)?;
@@ -478,13 +477,13 @@ fn fill_related(conn: &Connection, plan: &mut Plan) -> Result<(), PlanError> {
 fn steps_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanStep>, PlanError> {
   let mut stmt = conn
     .prepare("SELECT id, title, done, sort FROM plan_step WHERE plan_id = ?1 ORDER BY sort")
-    .map_err(|err| db_fail("plan steps", err))?;
+    .map_err(|err| PlanError::internal("plan steps", err))?;
   let rows = stmt
     .query_map([plan_id], |row| {
       Ok(PlanStep { id: row.get(0)?, title: row.get(1)?, done: row.get::<_, i64>(2)? != 0, sort: row.get(3)? })
     })
-    .map_err(|err| db_fail("plan steps", err))?;
-  rows.collect::<Result<Vec<_>, _>>().map_err(|err| db_fail("plan steps", err))
+    .map_err(|err| PlanError::internal("plan steps", err))?;
+  rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan steps", err))
 }
 
 fn repeat_for(conn: &Connection, plan_id: &str) -> Result<Option<PlanRepeat>, PlanError> {
@@ -503,7 +502,7 @@ fn repeat_for(conn: &Connection, plan_id: &str) -> Result<Option<PlanRepeat>, Pl
       },
     )
     .optional()
-    .map_err(|err| db_fail("plan repeat", err))
+    .map_err(|err| PlanError::internal("plan repeat", err))
 }
 
 fn reminders_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanReminder>, PlanError> {
@@ -512,7 +511,7 @@ fn reminders_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanReminder>, 
       "SELECT id, remind_at, note, triggered, triggered_at, created_at
        FROM plan_reminder WHERE plan_id = ?1 ORDER BY remind_at, created_at",
     )
-    .map_err(|err| db_fail("plan reminders", err))?;
+    .map_err(|err| PlanError::internal("plan reminders", err))?;
   let rows = stmt
     .query_map([plan_id], |row| {
       Ok(PlanReminder {
@@ -524,20 +523,20 @@ fn reminders_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanReminder>, 
         created_at: row.get(5)?,
       })
     })
-    .map_err(|err| db_fail("plan reminders", err))?;
-  rows.collect::<Result<Vec<_>, _>>().map_err(|err| db_fail("plan reminders", err))
+    .map_err(|err| PlanError::internal("plan reminders", err))?;
+  rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan reminders", err))
 }
 
 fn comments_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanComment>, PlanError> {
   let mut stmt = conn
     .prepare("SELECT id, body, created_at, updated_at FROM plan_comment WHERE plan_id = ?1 ORDER BY created_at")
-    .map_err(|err| db_fail("plan comments", err))?;
+    .map_err(|err| PlanError::internal("plan comments", err))?;
   let rows = stmt
     .query_map([plan_id], |row| {
       Ok(PlanComment { id: row.get(0)?, body: row.get(1)?, created_at: row.get(2)?, updated_at: row.get(3)? })
     })
-    .map_err(|err| db_fail("plan comments", err))?;
-  rows.collect::<Result<Vec<_>, _>>().map_err(|err| db_fail("plan comments", err))
+    .map_err(|err| PlanError::internal("plan comments", err))?;
+  rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan comments", err))
 }
 
 fn comment_get(conn: &Connection, id: &str) -> Result<PlanComment, PlanError> {
@@ -549,14 +548,14 @@ fn comment_get(conn: &Connection, id: &str) -> Result<PlanComment, PlanError> {
     )
     .map_err(|err| match err {
       rusqlite::Error::QueryReturnedNoRows => PlanError::NotFound,
-      other => db_fail("plan comment get", other),
+      other => PlanError::internal("plan comment get", other),
     })
 }
 
 fn uploads_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanUpload>, PlanError> {
   let mut stmt = conn
     .prepare("SELECT id, kind, name, mime, size, sort FROM upload WHERE owner = ?1 AND owner_id = ?2 ORDER BY sort")
-    .map_err(|err| db_fail("plan uploads", err))?;
+    .map_err(|err| PlanError::internal("plan uploads", err))?;
   let rows = stmt
     .query_map(params![OWNER, plan_id], |row| {
       Ok(PlanUpload {
@@ -568,27 +567,30 @@ fn uploads_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanUpload>, Plan
         sort: row.get(5)?,
       })
     })
-    .map_err(|err| db_fail("plan uploads", err))?;
-  rows.collect::<Result<Vec<_>, _>>().map_err(|err| db_fail("plan uploads", err))
+    .map_err(|err| PlanError::internal("plan uploads", err))?;
+  rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan uploads", err))
 }
 
 fn ref_ids(conn: &Connection, table: &str, column: &str, owner_id: &str) -> Result<Vec<String>, PlanError> {
   let sql = format!("SELECT {column} FROM {table} WHERE owner = ?1 AND owner_id = ?2");
-  let mut stmt = conn.prepare(&sql).map_err(|err| db_fail("plan refs", err))?;
-  let rows = stmt.query_map(params![OWNER, owner_id], |row| row.get(0)).map_err(|err| db_fail("plan refs", err))?;
-  rows.collect::<Result<Vec<_>, _>>().map_err(|err| db_fail("plan refs", err))
+  let mut stmt = conn.prepare(&sql).map_err(|err| PlanError::internal("plan refs", err))?;
+  let rows =
+    stmt.query_map(params![OWNER, owner_id], |row| row.get(0)).map_err(|err| PlanError::internal("plan refs", err))?;
+  rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan refs", err))
 }
 
 /// 用新步骤整份替换旧步骤。
 fn replace_steps(conn: &Connection, plan_id: &str, steps: &[PlanStepInput]) -> Result<(), PlanError> {
-  conn.execute("DELETE FROM plan_step WHERE plan_id = ?1", [plan_id]).map_err(|err| db_fail("plan steps", err))?;
+  conn
+    .execute("DELETE FROM plan_step WHERE plan_id = ?1", [plan_id])
+    .map_err(|err| PlanError::internal("plan steps", err))?;
   for (index, step) in steps.iter().enumerate() {
     conn
       .execute(
         "INSERT INTO plan_step (id, plan_id, title, done, sort) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![new_id(), plan_id, step.title, flag(step.done), index as i64],
       )
-      .map_err(|err| db_fail("plan step", err))?;
+      .map_err(|err| PlanError::internal("plan step", err))?;
   }
   Ok(())
 }
@@ -602,7 +604,7 @@ fn replace_reminders(
 ) -> Result<(), PlanError> {
   conn
     .execute("DELETE FROM plan_reminder WHERE plan_id = ?1", [plan_id])
-    .map_err(|err| db_fail("plan reminders", err))?;
+    .map_err(|err| PlanError::internal("plan reminders", err))?;
   for reminder in reminders {
     conn
       .execute(
@@ -610,7 +612,7 @@ fn replace_reminders(
          VALUES (?1, ?2, ?3, ?4, 0, ?5)",
         params![new_id(), plan_id, reminder.remind_at, reminder.note, now],
       )
-      .map_err(|err| db_fail("plan reminder", err))?;
+      .map_err(|err| PlanError::internal("plan reminder", err))?;
   }
   Ok(())
 }
@@ -622,7 +624,9 @@ fn replace_repeat(
   repeat: Option<&PlanRepeatInput>,
   now: i64,
 ) -> Result<(), PlanError> {
-  conn.execute("DELETE FROM plan_repeat WHERE plan_id = ?1", [plan_id]).map_err(|err| db_fail("plan repeat", err))?;
+  conn
+    .execute("DELETE FROM plan_repeat WHERE plan_id = ?1", [plan_id])
+    .map_err(|err| PlanError::internal("plan repeat", err))?;
   if let Some(repeat) = repeat {
     conn
       .execute(
@@ -630,7 +634,7 @@ fn replace_repeat(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
         params![new_id(), plan_id, repeat.kind, repeat.interval, repeat.weekdays, repeat.until_at, now],
       )
-      .map_err(|err| db_fail("plan repeat", err))?;
+      .map_err(|err| PlanError::internal("plan repeat", err))?;
   }
   Ok(())
 }
@@ -665,16 +669,18 @@ fn replace_ref(
   ids: &[String],
 ) -> Result<(), PlanError> {
   let delete_sql = format!("DELETE FROM {table} WHERE owner = ?1 AND owner_id = ?2");
-  conn.execute(&delete_sql, params![OWNER, owner_id]).map_err(|err| db_fail("plan refs", err))?;
+  conn.execute(&delete_sql, params![OWNER, owner_id]).map_err(|err| PlanError::internal("plan refs", err))?;
   let exists_sql = format!("SELECT 1 FROM {source} WHERE id = ?1 AND deleted_at IS NULL");
   let insert_sql = format!("INSERT INTO {table} ({column}, owner, owner_id) VALUES (?1, ?2, ?3)");
   for id in ids {
-    let found: Option<i64> =
-      conn.query_row(&exists_sql, [id], |row| row.get(0)).optional().map_err(|err| db_fail("plan refs", err))?;
+    let found: Option<i64> = conn
+      .query_row(&exists_sql, [id], |row| row.get(0))
+      .optional()
+      .map_err(|err| PlanError::internal("plan refs", err))?;
     if found.is_none() {
       return Err(PlanError::ReferencedMissing);
     }
-    conn.execute(&insert_sql, params![id, OWNER, owner_id]).map_err(|err| db_fail("plan refs", err))?;
+    conn.execute(&insert_sql, params![id, OWNER, owner_id]).map_err(|err| PlanError::internal("plan refs", err))?;
   }
   Ok(())
 }
@@ -683,15 +689,15 @@ fn replace_ref(
 fn clear_refs(conn: &Connection, id: &str) -> Result<(), PlanError> {
   conn
     .execute("DELETE FROM member_ref WHERE owner = ?1 AND owner_id = ?2", params![OWNER, id])
-    .map_err(|err| db_fail("plan refs", err))?;
+    .map_err(|err| PlanError::internal("plan refs", err))?;
   conn
     .execute("DELETE FROM tag_ref WHERE owner = ?1 AND owner_id = ?2", params![OWNER, id])
-    .map_err(|err| db_fail("plan refs", err))?;
+    .map_err(|err| PlanError::internal("plan refs", err))?;
   conn
     .execute("DELETE FROM place_ref WHERE owner = ?1 AND owner_id = ?2", params![OWNER, id])
-    .map_err(|err| db_fail("plan refs", err))?;
+    .map_err(|err| PlanError::internal("plan refs", err))?;
   conn
     .execute("DELETE FROM upload WHERE owner = ?1 AND owner_id = ?2", params![OWNER, id])
-    .map_err(|err| db_fail("plan uploads", err))?;
+    .map_err(|err| PlanError::internal("plan uploads", err))?;
   Ok(())
 }

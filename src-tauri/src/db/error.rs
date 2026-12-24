@@ -46,6 +46,24 @@ pub enum DbError {
 }
 
 impl DbError {
+  /// 记下底层原因，对外返回内部错误。
+  pub(crate) fn internal(context: &str, err: impl std::fmt::Display) -> Self {
+    log::error!("{context}: {err}");
+    Self::Internal
+  }
+
+  /// 记下底层原因，对外返回无法访问数据目录。
+  pub(crate) fn io(context: &str, err: impl std::fmt::Display) -> Self {
+    log::error!("{context}: {err}");
+    Self::Io
+  }
+
+  /// 记下底层原因，对外返回数据库损坏。
+  pub(crate) fn corrupt(context: &str, err: impl std::fmt::Display) -> Self {
+    log::error!("{context}: {err}");
+    Self::Corrupt
+  }
+
   /// 稳定错误码。
   pub const fn code(&self) -> u16 {
     match self {

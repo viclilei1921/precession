@@ -51,24 +51,28 @@ pub fn create_dek(
 ) -> Result<(Zeroizing<[u8; DEK_LEN]>, String), CryptoError> {
   // 生成随机 DEK, 丢弃时清零。(这里的DEK用来加密数据库文件)
   let mut dek = Zeroizing::new([0u8; DEK_LEN]);
-  SysRng.try_fill_bytes(dek.as_mut()).map_err(|_| CryptoError::Internal)?;
+  SysRng.try_fill_bytes(dek.as_mut()).map_err(|err| CryptoError::internal("create dek rng", err))?;
 
   // 生成随机盐, 丢弃时清零。(这里的盐用来派生KEK)
   let mut salt = Zeroizing::new([0u8; SALT_LEN]);
-  SysRng.try_fill_bytes(salt.as_mut()).map_err(|_| CryptoError::Internal)?;
+  SysRng.try_fill_bytes(salt.as_mut()).map_err(|err| CryptoError::internal("create salt rng", err))?;
 
   // 派生KEK, 丢弃时清零。(这里的KEK用来包装和解包DEK)
-  let params = Params::new(m_kib, t, p, Some(KEK_LEN)).map_err(|_| CryptoError::Corrupt)?;
+  let params = Params::new(m_kib, t, p, Some(KEK_LEN)).map_err(|err| CryptoError::corrupt("create dek params", err))?;
   let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
   let mut kek = Zeroizing::new([0u8; KEK_LEN]);
-  argon2.hash_password_into(password.as_bytes(), salt.as_ref(), kek.as_mut()).map_err(|_| CryptoError::Internal)?;
+  argon2
+    .hash_password_into(password.as_bytes(), salt.as_ref(), kek.as_mut())
+    .map_err(|err| CryptoError::internal("create dek kdf", err))?;
 
   // 包装DEK, 丢弃时清零。(这里的nonce和ct用来解包DEK)
   let cipher = XChaCha20Poly1305::new(&Key::from(*kek));
   let mut nonce_bytes = [0u8; NONCE_LEN];
-  SysRng.try_fill_bytes(&mut nonce_bytes).map_err(|_| CryptoError::Internal)?;
+  SysRng.try_fill_bytes(&mut nonce_bytes).map_err(|err| CryptoError::internal("create dek nonce rng", err))?;
   let nonce = XNonce::from(nonce_bytes);
-  let ct = cipher.encrypt(&nonce, Payload { msg: dek.as_ref(), aad: AAD }).map_err(|_| CryptoError::Internal)?;
+  let ct = cipher
+    .encrypt(&nonce, Payload { msg: dek.as_ref(), aad: AAD })
+    .map_err(|err| CryptoError::internal("create dek wrap", err))?;
 
   // 编码盐、nonce和密文
   let salt = BASE64.encode(salt.as_ref());
@@ -116,33 +120,35 @@ pub fn decrypt_dek(password: &str, header_json: &str) -> Result<Zeroizing<[u8; D
   header.validate()?;
 
   // 解码盐、nonce和密文
-  let salt = BASE64.decode(&header.kdf.salt.trim()).map_err(|_| CryptoError::Corrupt)?;
-  let nonce = BASE64.decode(&header.wrap.nonce.trim()).map_err(|_| CryptoError::Corrupt)?;
-  let ct = BASE64.decode(&header.wrap.ct.trim()).map_err(|_| CryptoError::Corrupt)?;
+  let salt = BASE64.decode(&header.kdf.salt.trim()).map_err(|err| CryptoError::corrupt("decode salt", err))?;
+  let nonce = BASE64.decode(&header.wrap.nonce.trim()).map_err(|err| CryptoError::corrupt("decode nonce", err))?;
+  let ct = BASE64.decode(&header.wrap.ct.trim()).map_err(|err| CryptoError::corrupt("decode wrap", err))?;
 
   // 检查盐、nonce和密文长度是否正确
   if salt.len() != SALT_LEN {
-    return Err(CryptoError::Corrupt);
+    return Err(CryptoError::corrupt("salt length", "长度不正确"));
   }
   if nonce.len() != NONCE_LEN {
-    return Err(CryptoError::Corrupt);
+    return Err(CryptoError::corrupt("nonce length", "长度不正确"));
   }
   if ct.len() != DEK_LEN + TAG_LEN {
-    return Err(CryptoError::Corrupt);
+    return Err(CryptoError::corrupt("wrap length", "长度不正确"));
   }
 
   // 派生KEK
-  let params =
-    Params::new(header.kdf.m, header.kdf.t, header.kdf.p, Some(KEK_LEN)).map_err(|_| CryptoError::Corrupt)?;
+  let params = Params::new(header.kdf.m, header.kdf.t, header.kdf.p, Some(KEK_LEN))
+    .map_err(|err| CryptoError::corrupt("decrypt dek params", err))?;
   let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
   let mut kek = Zeroizing::new([0u8; KEK_LEN]);
-  argon2.hash_password_into(password.as_bytes(), salt.as_ref(), kek.as_mut()).map_err(|_| CryptoError::Internal)?;
+  argon2
+    .hash_password_into(password.as_bytes(), salt.as_ref(), kek.as_mut())
+    .map_err(|err| CryptoError::internal("decrypt dek kdf", err))?;
 
   // 解包DEK
   let cipher = XChaCha20Poly1305::new(&Key::from(*kek));
-  let nonce = XNonce::try_from(nonce.as_ref()).map_err(|_| CryptoError::Corrupt)?;
+  let nonce = XNonce::try_from(nonce.as_ref()).map_err(|err| CryptoError::corrupt("nonce bytes", err))?;
   let mut plain = cipher.decrypt(&nonce, Payload { msg: &ct, aad: AAD }).map_err(|_| CryptoError::WrongPassword)?;
-  let dek: [u8; DEK_LEN] = plain.as_slice().try_into().map_err(|_| CryptoError::Corrupt)?;
+  let dek: [u8; DEK_LEN] = plain.as_slice().try_into().map_err(|_| CryptoError::corrupt("dek length", "长度不正确"))?;
   plain.zeroize();
 
   Ok(Zeroizing::new(dek))

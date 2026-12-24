@@ -42,14 +42,14 @@ use super::state::DbState;
 /// create_db(&db, &dek, &header).expect("create");
 /// ```
 pub(super) fn create_db(state: &DbState, dek: &[u8; DEK_LEN], header: &str) -> Result<Connection, DbError> {
-  fs::create_dir_all(&state.dir).map_err(|_| DbError::Io)?;
+  fs::create_dir_all(&state.dir).map_err(|err| DbError::io("create db dir", err))?;
 
-  let conn = Connection::open(&state.sqlite).map_err(|_| DbError::Internal)?;
+  let conn = Connection::open(&state.sqlite).map_err(|err| DbError::internal("create db open", err))?;
 
   //  把 32 字节 DEK 以原始密钥形式交给 SQLCipher
   let hex_key = Zeroizing::new(hex::encode(dek));
   let sql = Zeroizing::new(format!("PRAGMA key = \"x'{}'\";", hex_key.as_str()));
-  let _ = conn.execute_batch(sql.as_str()).map_err(|_| DbError::Internal);
+  conn.execute_batch(sql.as_str()).map_err(|err| DbError::internal("create db key", err))?;
 
   // 创建探针表
   conn
@@ -60,23 +60,23 @@ pub(super) fn create_db(state: &DbState, dek: &[u8; DEK_LEN], header: &str) -> R
        )",
       [],
     )
-    .map_err(|_| DbError::Internal)?;
+    .map_err(|err| DbError::internal("create db meta", err))?;
   conn
     .execute("INSERT INTO db_meta (key, value) VALUES (?1, ?2)", [PROBE_KEY, PROBE_VALUE])
-    .map_err(|_| DbError::Internal)?;
+    .map_err(|err| DbError::internal("create db probe", err))?;
 
   // 校验探针
   let value: String = conn
     .query_row("SELECT value FROM db_meta WHERE key = ?1", [PROBE_KEY], |row| row.get(0))
-    .map_err(|_| DbError::Corrupt)?;
+    .map_err(|err| DbError::corrupt("create db probe read", err))?;
   if value != PROBE_VALUE {
-    return Err(DbError::Corrupt);
+    return Err(DbError::corrupt("create db probe", "探针值不匹配"));
   }
 
   // 写入密钥头
   let tmp = state.dir.join(DB_HEADER_TMP);
-  fs::write(&tmp, header).map_err(|_| DbError::Io)?;
-  fs::rename(&tmp, &state.header).map_err(|_| DbError::Io)?;
+  fs::write(&tmp, header).map_err(|err| DbError::io("write key header tmp", err))?;
+  fs::rename(&tmp, &state.header).map_err(|err| DbError::io("save key header", err))?;
 
   Ok(conn)
 }
@@ -109,19 +109,19 @@ pub(super) fn create_db(state: &DbState, dek: &[u8; DEK_LEN], header: &str) -> R
 /// open_db(&db.sqlite, &dek).expect("open");
 /// ```
 pub(super) fn open_db(path: &Path, dek: &[u8; DEK_LEN]) -> Result<Connection, DbError> {
-  let conn = Connection::open(path).map_err(|_| DbError::Internal)?;
+  let conn = Connection::open(path).map_err(|err| DbError::internal("open db", err))?;
 
   //  把 32 字节 DEK 以原始密钥形式交给 SQLCipher
   let hex_key = Zeroizing::new(hex::encode(dek));
   let sql = Zeroizing::new(format!("PRAGMA key = \"x'{}'\";", hex_key.as_str()));
-  let _ = conn.execute_batch(sql.as_str()).map_err(|_| DbError::Internal);
+  conn.execute_batch(sql.as_str()).map_err(|err| DbError::internal("open db key", err))?;
 
   // 校验探针
   let value: String = conn
     .query_row("SELECT value FROM db_meta WHERE key = ?1", [PROBE_KEY], |row| row.get(0))
-    .map_err(|_| DbError::Corrupt)?;
+    .map_err(|err| DbError::corrupt("open db probe", err))?;
   if value != PROBE_VALUE {
-    return Err(DbError::Corrupt);
+    return Err(DbError::corrupt("open db probe", "探针值不匹配"));
   }
 
   Ok(conn)

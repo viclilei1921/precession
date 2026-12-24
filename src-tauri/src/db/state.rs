@@ -194,7 +194,7 @@ impl DbState {
       return Err(DbError::PasswordTooShort);
     }
 
-    let header = read_to_string(&self.header).map_err(|_| DbError::Io)?;
+    let header = read_to_string(&self.header).map_err(|err| DbError::io("read key header", err))?;
 
     let dek = decrypt_dek(password, &header)?;
 

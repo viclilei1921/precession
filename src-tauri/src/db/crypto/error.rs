@@ -13,3 +13,17 @@ pub enum CryptoError {
   #[error("加密操作失败")]
   Internal,
 }
+
+impl CryptoError {
+  /// 记下底层原因，对外返回加密操作失败。
+  pub(crate) fn internal(context: &str, err: impl std::fmt::Display) -> Self {
+    log::error!("{context}: {err}");
+    Self::Internal
+  }
+
+  /// 记下底层原因，对外返回密钥材料损坏。
+  pub(crate) fn corrupt(context: &str, err: impl std::fmt::Display) -> Self {
+    log::error!("{context}: {err}");
+    Self::Corrupt
+  }
+}

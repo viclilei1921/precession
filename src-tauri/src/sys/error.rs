@@ -14,6 +14,12 @@ pub enum SysError {
 }
 
 impl SysError {
+  /// 记下底层原因，对外返回无法读取本机信息。
+  pub(crate) fn read(context: &str, err: impl std::fmt::Display) -> Self {
+    log::error!("{context}: {err}");
+    Self::Read
+  }
+
   /// 稳定错误码。
   pub const fn code(&self) -> u16 {
     match self {

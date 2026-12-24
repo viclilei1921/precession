@@ -53,6 +53,21 @@ pub enum PlanError {
 }
 
 impl PlanError {
+  /// 记下底层原因，对外返回内部错误。
+  ///
+  /// # parameters
+  ///
+  /// * `context` - 上下文
+  /// * `err` - 错误
+  ///
+  /// # returns
+  ///
+  /// * `PlanError::Internal` - 操作失败
+  pub(crate) fn internal(context: &str, err: impl std::fmt::Display) -> Self {
+    log::error!("{context}: {err}");
+    Self::Internal
+  }
+
   /// 稳定错误码。
   pub const fn code(&self) -> u16 {
     match self {

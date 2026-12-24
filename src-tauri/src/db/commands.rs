@@ -17,7 +17,7 @@ pub async fn db_create(state: State<'_, DbState>, password: String, password_con
   let state = state.inner().clone();
   let result = spawn_blocking(move || state.create(password.as_str(), password_confirm.as_str()))
     .await
-    .map_err(|_| DbError::Internal)
+    .map_err(|err| DbError::internal("db create task", err))
     .flatten();
   log_db_result(result)
 }
@@ -26,7 +26,10 @@ pub async fn db_create(state: State<'_, DbState>, password: String, password_con
 #[tauri::command]
 pub async fn db_unlock(state: State<'_, DbState>, password: String) -> Result<(), DbError> {
   let state = state.inner().clone();
-  let result = spawn_blocking(move || state.unlock(password.as_str())).await.map_err(|_| DbError::Internal).flatten();
+  let result = spawn_blocking(move || state.unlock(password.as_str()))
+    .await
+    .map_err(|err| DbError::internal("db unlock task", err))
+    .flatten();
   log_db_result(result)
 }
 
@@ -36,19 +39,11 @@ pub fn db_lock(state: State<'_, DbState>) -> Result<(), DbError> {
   log_db_result(state.lock())
 }
 
-/// 在命令边界记下失败。不记录密码。
+/// 在命令边界记下用户可见失败。内部原因已在转换时写入日志。不记录密码。
 fn log_db_result<T>(result: Result<T, DbError>) -> Result<T, DbError> {
   if let Err(err) = &result {
-    match err {
-      DbError::Io | DbError::Corrupt | DbError::Internal => log::error!("{err}"),
-      DbError::WrongPassword
-      | DbError::PasswordMismatch
-      | DbError::PasswordEmpty
-      | DbError::PasswordTooShort
-      | DbError::AlreadyExists
-      | DbError::NotFound
-      | DbError::Locked
-      | DbError::AlreadyUnlocked => log::debug!("{err}"),
+    if !matches!(err, DbError::Io | DbError::Corrupt | DbError::Internal) {
+      log::debug!("{err}");
     }
   }
   result

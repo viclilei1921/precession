@@ -24,10 +24,7 @@ pub(super) fn read_os() -> OsInfo {
 /// 读取 CPU 型号、厂商、核心数和频率。
 pub(super) fn read_cpu() -> Result<CpuInfo, SysError> {
   // 因为 sysinfo 是阻塞线程，所以需要初始化 sysinfo
-  let mut system = System::new().map_err(|err| {
-    log::error!("初始化 sysinfo 失败: {err}");
-    SysError::Read
-  })?;
+  let mut system = System::new().map_err(|err| SysError::read("初始化 sysinfo", err))?;
 
   system.refresh_cpu_list(CpuRefreshKind::nothing().with_frequency());
 
@@ -44,10 +41,7 @@ pub(super) fn read_cpu() -> Result<CpuInfo, SysError> {
 /// 读取物理内存和交换空间，单位是字节。
 pub(super) fn read_memory() -> Result<MemoryInfo, SysError> {
   // 因为 sysinfo 是阻塞线程，所以需要初始化 sysinfo
-  let mut system = System::new().map_err(|err| {
-    log::error!("初始化 sysinfo 失败: {err}");
-    SysError::Read
-  })?;
+  let mut system = System::new().map_err(|err| SysError::read("初始化 sysinfo", err))?;
   system.refresh_memory();
 
   Ok(MemoryInfo {

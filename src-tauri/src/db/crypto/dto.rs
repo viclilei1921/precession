@@ -48,29 +48,29 @@ impl KeyHeader {
   /// 核对版本和算法字段。
   pub(super) fn validate(&self) -> Result<(), CryptoError> {
     if self.v != HEADER_VERSION {
-      return Err(CryptoError::Corrupt);
+      return Err(CryptoError::corrupt("key header version", "版本不正确"));
     }
     if self.kdf.algo != KDF_ALGO || self.kdf.version != ARGON2_VERSION {
-      return Err(CryptoError::Corrupt);
+      return Err(CryptoError::corrupt("key header kdf", "算法或版本不正确"));
     }
     if self.wrap.algo != WRAP_ALGO {
-      return Err(CryptoError::Corrupt);
+      return Err(CryptoError::corrupt("key header wrap", "算法不正确"));
     }
     if !(MIN_M_KIB..=MAX_M_KIB).contains(&self.kdf.m) || self.kdf.t == 0 || self.kdf.p == 0 {
-      return Err(CryptoError::Corrupt);
+      return Err(CryptoError::corrupt("key header kdf params", "参数不正确"));
     }
     Ok(())
   }
 
   /// 从 JSON 解析密钥头并校验字段。
   pub(super) fn from_json(raw: &str) -> Result<Self, CryptoError> {
-    let header: KeyHeader = serde_json::from_str(raw).map_err(|_| CryptoError::Corrupt)?;
+    let header: KeyHeader = serde_json::from_str(raw).map_err(|err| CryptoError::corrupt("key header json", err))?;
     header.validate()?;
     Ok(header)
   }
 
   /// 格式化成 JSON 字符串。
   pub(super) fn to_json(&self) -> Result<String, CryptoError> {
-    serde_json::to_string(self).map_err(|_| CryptoError::Internal)
+    serde_json::to_string(self).map_err(|err| CryptoError::internal("key header json write", err))
   }
 }
