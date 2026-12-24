@@ -13,7 +13,8 @@ const ERROR_KEYS = {
   1008: 'db.locked',
   1009: 'db.io',
   1010: 'db.internal',
-  1011: 'db.alreadyUnlocked'
+  1011: 'db.alreadyUnlocked',
+  2001: 'sys.read'
 } as const;
 
 /** 认得的错误，加上兜底的 `unknown`。也是 `errors` 语言包里的键。 */

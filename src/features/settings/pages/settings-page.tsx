@@ -4,6 +4,7 @@ import { Page } from '@/components/page';
 import { setLanguage } from '@/i18n';
 import type { LanguagePreference, ThemePreference } from '@/settings';
 import { LANGUAGE_PREFERENCES, setTheme, THEME_PREFERENCES, useSettings } from '@/settings';
+import { DeviceInfo } from '../components/device-info';
 import { OptionGroup } from '../components/option-group';
 import styles from './settings-page.module.css';
 
@@ -31,6 +32,7 @@ export function SettingsPage() {
           options={themeOptions}
           onChange={(next) => setTheme(next).catch(logError)}
         />
+        <DeviceInfo />
       </div>
     </Page>
   );

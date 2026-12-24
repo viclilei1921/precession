@@ -11,5 +11,114 @@
     "system": "Follow system",
     "light": "Light",
     "dark": "Dark"
+  },
+  "device": {
+    "title": "Device",
+    "loading": "Reading device information…",
+    "empty": "—",
+    "os": {
+      "title": "System",
+      "platform": "System",
+      "name": "Name",
+      "version": "Version",
+      "shortVersion": "Short version",
+      "arch": "Architecture",
+      "hostname": "Hostname",
+      "kernel": "Kernel",
+      "uptime": "Uptime",
+      "bootTime": "Boot time",
+      "uptimeValue": "{{days}}d {{hours}}h {{minutes}}m",
+      "platforms": {
+        "windows": "Windows",
+        "macos": "macOS",
+        "linux": "Linux",
+        "ios": "iOS",
+        "android": "Android",
+        "freebsd": "FreeBSD",
+        "dragonfly": "DragonFly BSD",
+        "netbsd": "NetBSD",
+        "openbsd": "OpenBSD",
+        "solaris": "Solaris"
+      }
+    },
+    "cpu": {
+      "title": "Processor",
+      "brand": "Model",
+      "vendor": "Vendor",
+      "cores": "Logical cores",
+      "physicalCores": "Physical cores",
+      "frequency": "Frequency"
+    },
+    "memory": {
+      "title": "Memory",
+      "total": "Total",
+      "used": "Used",
+      "free": "Free",
+      "available": "Available",
+      "swapTotal": "Swap total",
+      "swapUsed": "Swap used",
+      "swapFree": "Swap free"
+    },
+    "network": {
+      "title": "Network",
+      "interface": "Interface",
+      "mac": "MAC",
+      "ip": "IP",
+      "state": "State",
+      "transmitSpeed": "Transmit speed",
+      "receiveSpeed": "Receive speed",
+      "received": "Received",
+      "transmitted": "Transmitted",
+      "packetsReceived": "Packets received",
+      "packetsTransmitted": "Packets transmitted",
+      "errorsReceived": "Receive errors",
+      "errorsTransmitted": "Transmit errors",
+      "states": {
+        "up": "Up",
+        "down": "Down",
+        "testing": "Testing",
+        "unknown": "Unknown",
+        "dormant": "Dormant",
+        "notpresent": "Not present",
+        "lowerlayerdown": "Lower layer down",
+        "other": "Other"
+      }
+    },
+    "storage": {
+      "title": "Storage",
+      "name": "Name",
+      "fileSystem": "File system",
+      "mount": "Mount",
+      "total": "Total",
+      "free": "Available",
+      "type": "Type",
+      "kinds": {
+        "HDD": "HDD",
+        "SSD": "SSD"
+      }
+    },
+    "gpu": {
+      "title": "Graphics",
+      "adapter": "GPU",
+      "vendor": "Vendor",
+      "model": "Model",
+      "totalMemory": "Total memory",
+      "usedMemory": "Used memory"
+    },
+    "temperature": {
+      "title": "Temperature",
+      "sensor": "Sensor",
+      "current": "Current",
+      "max": "Max",
+      "critical": "Critical",
+      "unavailable": "This system did not provide readable temperature data."
+    },
+    "product": {
+      "title": "Machine",
+      "vendor": "Vendor",
+      "name": "Name",
+      "family": "Family",
+      "version": "Version"
+    }
   }
 }

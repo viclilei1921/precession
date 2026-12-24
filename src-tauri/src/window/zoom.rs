@@ -19,7 +19,7 @@ use objc2_quartz_core::{CAMediaTimingFunction, kCAMediaTimingFunctionEaseInEaseO
 type SetFrame = extern "C-unwind" fn(&NSWindow, Sel, NSRect, Bool, Bool);
 
 /// 给 tao 的 `TaoWindow` 装上动画版尺寸变化。要在主窗口创建之后调用，这时窗口类已经注册。
-pub fn install() {
+pub(super) fn install() {
   let Some(class) = AnyClass::get(c"TaoWindow") else {
     log::warn!("找不到 TaoWindow，窗口放大仍用系统动画");
     return;

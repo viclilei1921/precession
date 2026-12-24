@@ -5,16 +5,6 @@ function currentWindow() {
   return getCurrentWindow();
 }
 
-/** 当前是不是 macOS。用来决定标题栏左侧是否给红绿灯留空。 */
-export function isMacOS() {
-  return navigator.userAgent.includes('Mac OS');
-}
-
-/** 当前是不是 Windows。用来决定是否自绘窗口按钮。 */
-export function isWindows() {
-  return navigator.userAgent.includes('Windows');
-}
-
 /** 最小化当前窗口。 */
 export async function minimizeWindow() {
   await currentWindow().minimize();

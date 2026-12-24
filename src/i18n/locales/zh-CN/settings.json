@@ -11,5 +11,114 @@
     "system": "跟随系统",
     "light": "浅色",
     "dark": "深色"
+  },
+  "device": {
+    "title": "设备信息",
+    "loading": "正在读取设备信息…",
+    "empty": "—",
+    "os": {
+      "title": "系统",
+      "platform": "系统",
+      "name": "系统名",
+      "version": "版本",
+      "shortVersion": "短版本",
+      "arch": "架构",
+      "hostname": "主机名",
+      "kernel": "内核",
+      "uptime": "运行时长",
+      "bootTime": "开机时间",
+      "uptimeValue": "{{days}} 天 {{hours}} 小时 {{minutes}} 分",
+      "platforms": {
+        "windows": "Windows",
+        "macos": "macOS",
+        "linux": "Linux",
+        "ios": "iOS",
+        "android": "Android",
+        "freebsd": "FreeBSD",
+        "dragonfly": "DragonFly BSD",
+        "netbsd": "NetBSD",
+        "openbsd": "OpenBSD",
+        "solaris": "Solaris"
+      }
+    },
+    "cpu": {
+      "title": "处理器",
+      "brand": "型号",
+      "vendor": "厂商",
+      "cores": "逻辑核心",
+      "physicalCores": "物理核心",
+      "frequency": "频率"
+    },
+    "memory": {
+      "title": "内存",
+      "total": "总量",
+      "used": "已用",
+      "free": "空闲",
+      "available": "可用",
+      "swapTotal": "交换空间总量",
+      "swapUsed": "交换空间已用",
+      "swapFree": "交换空间空闲"
+    },
+    "network": {
+      "title": "网络",
+      "interface": "网卡",
+      "mac": "MAC",
+      "ip": "IP",
+      "state": "状态",
+      "transmitSpeed": "发送速率",
+      "receiveSpeed": "接收速率",
+      "received": "累计接收",
+      "transmitted": "累计发送",
+      "packetsReceived": "接收包数",
+      "packetsTransmitted": "发送包数",
+      "errorsReceived": "接收错误",
+      "errorsTransmitted": "发送错误",
+      "states": {
+        "up": "已连接",
+        "down": "未连接",
+        "testing": "测试中",
+        "unknown": "未知",
+        "dormant": "休眠",
+        "notpresent": "不存在",
+        "lowerlayerdown": "下层未连接",
+        "other": "其他"
+      }
+    },
+    "storage": {
+      "title": "存储",
+      "name": "名称",
+      "fileSystem": "文件系统",
+      "mount": "挂载点",
+      "total": "总容量",
+      "free": "可用空间",
+      "type": "类型",
+      "kinds": {
+        "HDD": "HDD",
+        "SSD": "SSD"
+      }
+    },
+    "gpu": {
+      "title": "显卡",
+      "adapter": "显卡",
+      "vendor": "厂商",
+      "model": "型号",
+      "totalMemory": "显存总量",
+      "usedMemory": "已用显存"
+    },
+    "temperature": {
+      "title": "温度",
+      "sensor": "传感器",
+      "current": "当前",
+      "max": "最高",
+      "critical": "临界",
+      "unavailable": "当前系统没有提供可读的温度信息。"
+    },
+    "product": {
+      "title": "整机",
+      "vendor": "厂商",
+      "name": "名称",
+      "family": "系列",
+      "version": "版本"
+    }
   }
 }

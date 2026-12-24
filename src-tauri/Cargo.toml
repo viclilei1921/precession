@@ -20,6 +20,8 @@ tauri-plugin-store = "2.5.1"
 # 前后端共用日志。目标、级别和轮转在 src/log.rs。
 tauri-plugin-log = "2"
 log = "0.4"
+# 读取本机系统、CPU、内存、磁盘和网络信息。
+sysinfo = "0.40.5"
 
 # --- 序列化 / JSON ---
 serde = { version = "1", features = ["derive"] }

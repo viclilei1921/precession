@@ -12,5 +12,8 @@
     "io": "无法访问数据目录",
     "internal": "操作失败",
     "alreadyUnlocked": "数据库已解锁"
+  },
+  "sys": {
+    "read": "无法读取本机信息"
   }
 }

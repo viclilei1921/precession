@@ -1,0 +1,25 @@
+.titlebar {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  height: var(--titlebar-height);
+  user-select: none;
+  background: var(--background);
+}
+
+.traffic {
+  flex: none;
+  width: 78px;
+  height: 100%;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}

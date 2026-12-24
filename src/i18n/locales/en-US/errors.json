@@ -12,5 +12,8 @@
     "io": "Cannot access the data directory",
     "internal": "Operation failed",
     "alreadyUnlocked": "Database is already unlocked"
+  },
+  "sys": {
+    "read": "Cannot read device information"
   }
 }

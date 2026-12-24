@@ -1,8 +1,7 @@
 mod db;
 mod log;
+mod sys;
 mod window;
-#[cfg(target_os = "macos")]
-mod zoom;
 
 use tauri::Manager;
 
@@ -24,7 +23,16 @@ pub fn run() {
       db::commands::db_status,
       db::commands::db_create,
       db::commands::db_unlock,
-      db::commands::db_lock
+      db::commands::db_lock,
+      sys::commands::sys_platform,
+      sys::commands::sys_os,
+      sys::commands::sys_cpu,
+      sys::commands::sys_memory,
+      sys::commands::sys_disks,
+      sys::commands::sys_networks,
+      sys::commands::sys_gpus,
+      sys::commands::sys_temperatures,
+      sys::commands::sys_product
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
