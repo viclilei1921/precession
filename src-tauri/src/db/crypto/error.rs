@@ -16,14 +16,30 @@ pub enum CryptoError {
 
 impl CryptoError {
   /// 记下底层原因，对外返回加密操作失败。
+  ///
+  /// # Errors
+  ///
+  /// * `Self::Internal` - 加密操作失败
   pub(crate) fn internal(context: &str, err: impl std::fmt::Display) -> Self {
     log::error!("{context}: {err}");
     Self::Internal
   }
 
   /// 记下底层原因，对外返回密钥材料损坏。
+  ///
+  /// # Errors
+  ///
+  /// * `Self::Corrupt` - 密钥材料损坏
   pub(crate) fn corrupt(context: &str, err: impl std::fmt::Display) -> Self {
     log::error!("{context}: {err}");
     Self::Corrupt
+  }
+
+  /// 在发生处记下密码不正确。损坏和内部错误已经在转换时写过底层原因。
+  pub(crate) fn note(self) -> Self {
+    if matches!(self, Self::WrongPassword) {
+      log::debug!("{self}");
+    }
+    self
   }
 }

@@ -147,7 +147,8 @@ pub fn decrypt_dek(password: &str, header_json: &str) -> Result<Zeroizing<[u8; D
   // 解包DEK
   let cipher = XChaCha20Poly1305::new(&Key::from(*kek));
   let nonce = XNonce::try_from(nonce.as_ref()).map_err(|err| CryptoError::corrupt("nonce bytes", err))?;
-  let mut plain = cipher.decrypt(&nonce, Payload { msg: &ct, aad: AAD }).map_err(|_| CryptoError::WrongPassword)?;
+  let mut plain =
+    cipher.decrypt(&nonce, Payload { msg: &ct, aad: AAD }).map_err(|_| CryptoError::WrongPassword.note())?;
   let dek: [u8; DEK_LEN] = plain.as_slice().try_into().map_err(|_| CryptoError::corrupt("dek length", "长度不正确"))?;
   plain.zeroize();
 

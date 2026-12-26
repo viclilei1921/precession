@@ -1,12 +1,7 @@
 import { call } from './invoke';
 
-/** 设置页用到的系统名。和语言包 `device.os.platforms` 的键一致。 */
-export type Platform =
-  'linux' | 'macos' | 'ios' | 'freebsd' | 'dragonfly' | 'netbsd' | 'openbsd' | 'solaris' | 'android' | 'windows';
-
 /** 操作系统名称、版本、架构、主机名、内核和运行时间。 */
 export type OsInfo = {
-  platform: string;
   name: string | null;
   version: string;
   shortVersion: string;

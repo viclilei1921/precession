@@ -6,11 +6,6 @@ use super::info::{
   read_cpu, read_disks, read_gpus, read_memory, read_networks, read_os, read_product, read_temperatures,
 };
 
-/// 阻塞任务失败时记下原因，对外只返回读取失败。
-fn sys_task<T>(joined: Result<T, impl std::fmt::Display>) -> Result<T, SysError> {
-  joined.map_err(|err| SysError::read("sys task", err))
-}
-
 /// 返回操作系统平台。
 #[tauri::command]
 pub fn sys_platform() -> String {
@@ -20,47 +15,47 @@ pub fn sys_platform() -> String {
 /// 读取操作系统信息。
 #[tauri::command]
 pub async fn sys_os() -> Result<OsInfo, SysError> {
-  sys_task(spawn_blocking(read_os).await)
+  spawn_blocking(read_os).await.map_err(|err| SysError::read("sys os task", err))
 }
 
 /// 读取 CPU 信息。
 #[tauri::command]
 pub async fn sys_cpu() -> Result<CpuInfo, SysError> {
-  sys_task(spawn_blocking(read_cpu).await)?
+  spawn_blocking(read_cpu).await.map_err(|err| SysError::read("sys cpu task", err))?
 }
 
 /// 读取内存信息。
 #[tauri::command]
 pub async fn sys_memory() -> Result<MemoryInfo, SysError> {
-  sys_task(spawn_blocking(read_memory).await)?
+  spawn_blocking(read_memory).await.map_err(|err| SysError::read("sys memory task", err))?
 }
 
 /// 读取磁盘列表。
 #[tauri::command]
 pub async fn sys_disks() -> Result<Vec<DiskInfo>, SysError> {
-  sys_task(spawn_blocking(read_disks).await)
+  spawn_blocking(read_disks).await.map_err(|err| SysError::read("sys disks task", err))
 }
 
 /// 读取网卡列表。
 #[tauri::command]
 pub async fn sys_networks() -> Result<Vec<NetworkInfo>, SysError> {
-  sys_task(spawn_blocking(read_networks).await)
+  spawn_blocking(read_networks).await.map_err(|err| SysError::read("sys networks task", err))
 }
 
 /// 读取 GPU 列表。
 #[tauri::command]
 pub async fn sys_gpus() -> Result<Vec<GpuInfo>, SysError> {
-  sys_task(spawn_blocking(read_gpus).await)
+  spawn_blocking(read_gpus).await.map_err(|err| SysError::read("sys gpus task", err))
 }
 
 /// 读取温度传感器。
 #[tauri::command]
 pub async fn sys_temperatures() -> Result<Vec<TemperatureInfo>, SysError> {
-  sys_task(spawn_blocking(read_temperatures).await)
+  spawn_blocking(read_temperatures).await.map_err(|err| SysError::read("sys temperatures task", err))
 }
 
 /// 读取整机产品信息。
 #[tauri::command]
 pub async fn sys_product() -> Result<ProductInfo, SysError> {
-  sys_task(spawn_blocking(read_product).await)
+  spawn_blocking(read_product).await.map_err(|err| SysError::read("sys product task", err))
 }

@@ -1,4 +1,22 @@
-//! 计划、清单、步骤、重复、提醒和评论的读写。
+//! 计划相关表的读写。
+//!
+//! 约定：`id` 为 UUID 文本；时间字段为 Unix 毫秒；布尔值用 INTEGER 存 `0` / `1`；
+//! `deleted_at` 为空表示仍有效，有值表示已软删。计划、清单走软删。
+//! 步骤、重复、提醒、评论在计划软删时由这里清掉。
+//!
+//! 计划域：
+//! - `plan`：计划
+//! - `plan_group`：清单
+//! - `plan_step`：步骤
+//! - `plan_repeat`：重复规则
+//! - `plan_reminder`：提醒
+//! - `plan_comment`：评论
+//!
+//! 共用表。计划这边 `owner` 为 `plan`：
+//! - `member` / `member_ref`：成员。写入引用前会确认成员仍存在且未删除。
+//! - `tag` / `tag_ref`：标签。写入引用前会确认标签仍存在且未删除。
+//! - `place` / `place_ref`：地点。写入引用前会确认地点仍存在且未删除。
+//! - `upload`：附件元数据。这里只读、只删，不写入。
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
@@ -10,9 +28,6 @@ use super::dto::{
 };
 use super::error::PlanError;
 use crate::utils::{new_id, now_unix_ms};
-
-const PLAN_COLUMNS: &str = "id, title, body, status, priority, scheduled_at, due_at, completed_at, result, locked,
-  highlight, group_id, parent_id, all_day, archived, sort, time_zone, extra, created_at, updated_at";
 
 /// 是否是唯一约束冲突，用来识别清单重名。
 fn is_constraint(err: &rusqlite::Error) -> bool {
@@ -29,11 +44,32 @@ fn extra_text(extra: &Option<Value>) -> Result<Option<String>, PlanError> {
   match extra {
     None => Ok(None),
     Some(Value::Null) => Ok(None),
-    Some(value @ Value::Object(_)) => serde_json::to_string(value).map(Some).map_err(|_| PlanError::ExtraInvalid),
-    Some(_) => Err(PlanError::ExtraInvalid),
+    Some(value @ Value::Object(_)) => {
+      serde_json::to_string(value).map(Some).map_err(|_| PlanError::ExtraInvalid.note())
+    }
+    Some(_) => Err(PlanError::ExtraInvalid.note()),
   }
 }
 
+/// 把 SQLite 查出的一行，转成 Rust 里的 Plan 结构体
+///
+/// # Arguments
+///
+/// * `row` - 数据库行
+///
+/// # Returns
+///
+/// * `Plan` - 计划详情
+/// * `rusqlite::Error` - 读取失败
+///
+///
+/// # Errors
+///
+/// * `rusqlite::Error::Io` - 读取失败
+/// * `rusqlite::Error::SqliteFailure` - 数据库错误
+/// * `rusqlite::Error::ToSqlConversionFailure` - 转换失败
+/// * `rusqlite::Error::FromSqlConversionFailure` - 转换失败
+/// * `rusqlite::Error::FromSqlConversionFailure` - 转换失败
 fn map_plan(row: &rusqlite::Row<'_>) -> rusqlite::Result<Plan> {
   let extra_raw: Option<String> = row.get(17)?;
   Ok(Plan {
@@ -68,22 +104,33 @@ fn map_plan(row: &rusqlite::Row<'_>) -> rusqlite::Result<Plan> {
   })
 }
 
-/// 未删除的计划是否存在。
-pub(super) fn exists(conn: &Connection, id: &str) -> Result<bool, rusqlite::Error> {
+/// 未删除的计划是否存在。数据库错误收成计划错误。
+pub(super) fn exists(conn: &Connection, id: &str) -> Result<bool, PlanError> {
   let found: Option<i64> = conn
     .query_row("SELECT 1 FROM plan WHERE id = ?1 AND deleted_at IS NULL", [id], |row| {
       row.get(0)
     })
-    .optional()?;
+    .optional()
+    .map_err(|err| PlanError::internal("plan exists", err))?;
   Ok(found.is_some())
 }
 
-/// 未删除的计划是否存在。数据库错误收成计划错误。
-pub(super) fn plan_exists(conn: &Connection, id: &str) -> Result<bool, PlanError> {
-  exists(conn, id).map_err(|err| PlanError::internal("plan exists", err))
-}
-
 /// 未删除的清单是否存在。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 清单 id
+///
+/// # Returns
+///
+/// * `bool` - 是否存在
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::GroupNotFound` - 清单不存在
 pub(super) fn group_exists(conn: &Connection, id: &str) -> Result<bool, PlanError> {
   let found: Option<i64> = conn
     .query_row("SELECT 1 FROM plan_group WHERE id = ?1 AND deleted_at IS NULL", [id], |row| {
@@ -94,7 +141,27 @@ pub(super) fn group_exists(conn: &Connection, id: &str) -> Result<bool, PlanErro
   Ok(found.is_some())
 }
 
-/// 读父计划。外层 `None` 表示计划不存在；内层 `None` 表示没有父计划。
+/// 读未删除计划的父计划 id。
+///
+/// 查询可能没有对应行，`parent_id` 列本身也可空，所以返回两层 `Option`，把这两种空分开：
+///
+/// - `None`：计划不存在或已删除
+/// - `Some(None)`：计划存在，没有父计划
+/// - `Some(Some(parent_id))`：计划存在，父计划是 `parent_id`
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+///
+/// # Returns
+///
+/// * `Option<Option<String>>` - 见上文三种取值
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 pub(super) fn parent_of(conn: &Connection, id: &str) -> Result<Option<Option<String>>, PlanError> {
   conn
     .query_row("SELECT parent_id FROM plan WHERE id = ?1 AND deleted_at IS NULL", [id], |row| {
@@ -105,19 +172,66 @@ pub(super) fn parent_of(conn: &Connection, id: &str) -> Result<Option<Option<Str
 }
 
 /// 列出未删除的计划。不带评论。
-pub(super) fn list(conn: &Connection, filter: &PlanQuery) -> Result<Vec<Plan>, PlanError> {
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `filter` - 筛选条件
+///
+/// # Returns
+///
+/// * `Vec<Plan>` - 计划列表
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NotFound` - 计划不存在
+pub(super) fn list_plans(conn: &Connection, filter: &PlanQuery) -> Result<Vec<Plan>, PlanError> {
   query(conn, None, filter.from, filter.to, filter.group_id.as_deref())
 }
 
 /// 读取一条未删除的计划，带评论。
-pub(super) fn get(conn: &Connection, id: &str) -> Result<Plan, PlanError> {
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+///
+/// # Returns
+///
+/// * `Plan` - 计划详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NotFound` - 计划不存在
+/// * `PlanError::Locked` - 数据库未解锁
+pub(super) fn get_plan(conn: &Connection, id: &str) -> Result<Plan, PlanError> {
   let mut items = query(conn, Some(id), None, None, None)?;
-  let mut plan = items.pop().ok_or(PlanError::NotFound)?;
+  let mut plan = items.pop().ok_or_else(|| PlanError::NotFound.note())?;
   plan.comments = comments_for(conn, id)?;
   Ok(plan)
 }
 
 /// 写入计划，并整份写入步骤、重复、提醒和共用引用。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `input` - 计划输入
+///
+/// # Returns
+///
+/// * `Plan` - 计划详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NotFound` - 计划不存在
+/// * `PlanError::Locked` - 数据库未解锁
 pub(super) fn create(conn: &Connection, input: &PlanInput) -> Result<Plan, PlanError> {
   let id = new_id();
   let now = now_unix_ms();
@@ -155,12 +269,24 @@ pub(super) fn create(conn: &Connection, input: &PlanInput) -> Result<Plan, PlanE
   replace_reminders(&tx, &id, &input.reminders, now)?;
   replace_refs(&tx, &id, Some(&input.member_ids), Some(&input.tag_ids), Some(&input.place_ids))?;
   tx.commit().map_err(|err| PlanError::internal("plan create commit", err))?;
-  get(conn, &id)
+  get_plan(conn, &id)
 }
 
 /// 按补丁更新计划。传来的步骤、重复、提醒和引用会整份替换。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+/// * `patch` - 计划补丁
+///
+/// # Returns
+///
+/// * `Plan` - 计划详情
+/// * `PlanError` - 读取失败
+///
 pub(super) fn update(conn: &Connection, id: &str, patch: &PlanPatch) -> Result<Plan, PlanError> {
-  let current = get(conn, id)?;
+  let current = get_plan(conn, id)?;
   let now = now_unix_ms();
   let title = patch.title.clone().unwrap_or(current.title);
   let body = patch.body.clone().unwrap_or(current.body);
@@ -215,7 +341,7 @@ pub(super) fn update(conn: &Connection, id: &str, patch: &PlanPatch) -> Result<P
     )
     .map_err(|err| PlanError::internal("plan update", err))?;
   if n == 0 {
-    return Err(PlanError::NotFound);
+    return Err(PlanError::NotFound.note());
   }
   if let Some(steps) = &patch.steps {
     replace_steps(&tx, id, steps)?;
@@ -234,7 +360,7 @@ pub(super) fn update(conn: &Connection, id: &str, patch: &PlanPatch) -> Result<P
     patch.place_ids.as_deref(),
   )?;
   tx.commit().map_err(|err| PlanError::internal("plan update commit", err))?;
-  get(conn, id)
+  get_plan(conn, id)
 }
 
 /// 写入完成状态、结果和完成时间。
@@ -247,12 +373,28 @@ pub(super) fn complete(conn: &Connection, id: &str, status: &str, result: &str, 
     )
     .map_err(|err| PlanError::internal("plan complete", err))?;
   if n == 0 {
-    return Err(PlanError::NotFound);
+    return Err(PlanError::NotFound.note());
   }
-  get(conn, id)
+  get_plan(conn, id)
 }
 
 /// 软删计划，清步骤/重复/提醒/评论和共用引用，子计划 `parent_id` 置空。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+///
+/// # Returns
+///
+/// * `()` - 成功
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NotFound` - 计划不存在
+/// * `PlanError::Locked` - 数据库未解锁
 pub(super) fn delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
   let now = now_unix_ms();
   let tx = conn.unchecked_transaction().map_err(|err| PlanError::internal("plan delete tx", err))?;
@@ -263,7 +405,7 @@ pub(super) fn delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
     )
     .map_err(|err| PlanError::internal("plan delete", err))?;
   if n == 0 {
-    return Err(PlanError::NotFound);
+    return Err(PlanError::NotFound.note());
   }
   tx.execute(
     "UPDATE plan SET parent_id = NULL, updated_at = ?1 WHERE parent_id = ?2",
@@ -283,6 +425,19 @@ pub(super) fn delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
 }
 
 /// 列出未删除的清单，按排序和创建时间。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+///
+/// # Returns
+///
+/// * `Vec<PlanGroup>` - 清单列表
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 pub(super) fn group_list(conn: &Connection) -> Result<Vec<PlanGroup>, PlanError> {
   let mut stmt = conn
     .prepare(
@@ -307,6 +462,21 @@ pub(super) fn group_list(conn: &Connection) -> Result<Vec<PlanGroup>, PlanError>
 }
 
 /// 读取一条未删除的清单。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 清单 id
+///
+/// # Returns
+///
+/// * `PlanGroup` - 清单详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::GroupNotFound` - 清单不存在
 pub(super) fn group_get(conn: &Connection, id: &str) -> Result<PlanGroup, PlanError> {
   conn
     .query_row(
@@ -326,12 +496,27 @@ pub(super) fn group_get(conn: &Connection, id: &str) -> Result<PlanGroup, PlanEr
       },
     )
     .map_err(|err| match err {
-      rusqlite::Error::QueryReturnedNoRows => PlanError::NotFound,
+      rusqlite::Error::QueryReturnedNoRows => PlanError::GroupNotFound.note(),
       other => PlanError::internal("plan group get", other),
     })
 }
 
 /// 新建清单。未删除名称冲突时返回重名。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `input` - 清单输入
+///
+/// # Returns
+///
+/// * `PlanGroup` - 清单详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NameTaken` - 名称已被使用
 pub(super) fn group_create(conn: &Connection, input: &PlanGroupInput) -> Result<PlanGroup, PlanError> {
   let id = new_id();
   let now = now_unix_ms();
@@ -341,15 +526,29 @@ pub(super) fn group_create(conn: &Connection, input: &PlanGroupInput) -> Result<
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
       params![id, input.name, input.color, flag(input.system), input.sort, now],
     )
-    .map_err(
-      |err| {
-        if is_constraint(&err) { PlanError::NameTaken } else { PlanError::internal("plan group create", err) }
-      },
-    )?;
+    .map_err(|err| {
+      if is_constraint(&err) { PlanError::NameTaken.note() } else { PlanError::internal("plan group create", err) }
+    })?;
   group_get(conn, &id)
 }
 
 /// 更新清单。未删除名称冲突时返回重名。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 清单 id
+/// * `patch` - 清单补丁
+///
+/// # Returns
+///
+/// * `PlanGroup` - 清单详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NameTaken` - 名称已被使用
 pub(super) fn group_update(conn: &Connection, id: &str, patch: &PlanGroupPatch) -> Result<PlanGroup, PlanError> {
   let current = group_get(conn, id)?;
   let now = now_unix_ms();
@@ -361,15 +560,28 @@ pub(super) fn group_update(conn: &Connection, id: &str, patch: &PlanGroupPatch) 
       "UPDATE plan_group SET name = ?1, color = ?2, sort = ?3, updated_at = ?4 WHERE id = ?5 AND deleted_at IS NULL",
       params![name, color, sort, now, id],
     )
-    .map_err(
-      |err| {
-        if is_constraint(&err) { PlanError::NameTaken } else { PlanError::internal("plan group update", err) }
-      },
-    )?;
+    .map_err(|err| {
+      if is_constraint(&err) { PlanError::NameTaken.note() } else { PlanError::internal("plan group update", err) }
+    })?;
   group_get(conn, id)
 }
 
 /// 软删清单，并把计划的 `group_id` 置空。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 清单 id
+///
+/// # Returns
+///
+/// * `()` - 成功
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::GroupNotFound` - 清单不存在
 pub(super) fn group_delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
   let now = now_unix_ms();
   let tx = conn.unchecked_transaction().map_err(|err| PlanError::internal("plan group delete tx", err))?;
@@ -380,7 +592,7 @@ pub(super) fn group_delete(conn: &Connection, id: &str) -> Result<(), PlanError>
     )
     .map_err(|err| PlanError::internal("plan group delete", err))?;
   if n == 0 {
-    return Err(PlanError::NotFound);
+    return Err(PlanError::GroupNotFound.note());
   }
   tx.execute(
     "UPDATE plan SET group_id = NULL, updated_at = ?1 WHERE group_id = ?2",
@@ -392,6 +604,23 @@ pub(super) fn group_delete(conn: &Connection, id: &str) -> Result<(), PlanError>
 }
 
 /// 写入一条评论。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+/// * `body` - 评论内容
+///
+/// # Returns
+///
+/// * `PlanComment` - 评论详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NotFound` - 计划不存在
+/// * `PlanError::CommentEmpty` - 评论不能为空
 pub(super) fn comment_create(conn: &Connection, plan_id: &str, body: &str) -> Result<PlanComment, PlanError> {
   let id = new_id();
   let now = now_unix_ms();
@@ -405,6 +634,23 @@ pub(super) fn comment_create(conn: &Connection, plan_id: &str, body: &str) -> Re
 }
 
 /// 更新一条评论。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 评论 id
+/// * `body` - 评论内容
+///
+/// # Returns
+///
+/// * `PlanComment` - 评论详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::CommentNotFound` - 评论不存在
+/// * `PlanError::CommentEmpty` - 评论不能为空
 pub(super) fn comment_update(conn: &Connection, id: &str, body: &str) -> Result<PlanComment, PlanError> {
   let now = now_unix_ms();
   let n = conn
@@ -414,18 +660,34 @@ pub(super) fn comment_update(conn: &Connection, id: &str, body: &str) -> Result<
     )
     .map_err(|err| PlanError::internal("plan comment update", err))?;
   if n == 0 {
-    return Err(PlanError::NotFound);
+    return Err(PlanError::CommentNotFound.note());
   }
   comment_get(conn, id)
 }
 
 /// 删除一条评论。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 评论 id
+///
+/// # Returns
+///
+/// * `()` - 成功
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::CommentNotFound` - 评论不存在
+/// * `PlanError::CommentEmpty` - 评论不能为空
 pub(super) fn comment_delete(conn: &Connection, id: &str) -> Result<(), PlanError> {
   let n = conn
     .execute("DELETE FROM plan_comment WHERE id = ?1", [id])
     .map_err(|err| PlanError::internal("plan comment delete", err))?;
   if n == 0 {
-    return Err(PlanError::NotFound);
+    return Err(PlanError::CommentNotFound.note());
   }
   Ok(())
 }
@@ -438,16 +700,16 @@ fn query(
   to: Option<i64>,
   group_id: Option<&str>,
 ) -> Result<Vec<Plan>, PlanError> {
-  let sql = format!(
-    "SELECT {PLAN_COLUMNS} FROM plan
+  let sql = "SELECT id, title, body, status, priority, scheduled_at, due_at, completed_at, result, locked,
+     highlight, group_id, parent_id, all_day, archived, sort, time_zone, extra, created_at, updated_at
+     FROM plan
      WHERE deleted_at IS NULL
        AND (?1 IS NULL OR id = ?1)
        AND (?2 IS NULL OR COALESCE(scheduled_at, created_at) >= ?2)
        AND (?3 IS NULL OR COALESCE(scheduled_at, created_at) < ?3)
        AND (?4 IS NULL OR group_id = ?4)
-     ORDER BY COALESCE(scheduled_at, created_at), sort, created_at"
-  );
-  let mut stmt = conn.prepare(&sql).map_err(|err| PlanError::internal("plan list", err))?;
+     ORDER BY COALESCE(scheduled_at, created_at), sort, created_at";
+  let mut stmt = conn.prepare(sql).map_err(|err| PlanError::internal("plan list", err))?;
   let rows =
     stmt.query_map(params![id, from, to, group_id], map_plan).map_err(|err| PlanError::internal("plan list", err))?;
   let mut items = rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan list", err))?;
@@ -547,7 +809,7 @@ fn comment_get(conn: &Connection, id: &str) -> Result<PlanComment, PlanError> {
       |row| Ok(PlanComment { id: row.get(0)?, body: row.get(1)?, created_at: row.get(2)?, updated_at: row.get(3)? }),
     )
     .map_err(|err| match err {
-      rusqlite::Error::QueryReturnedNoRows => PlanError::NotFound,
+      rusqlite::Error::QueryReturnedNoRows => PlanError::CommentNotFound.note(),
       other => PlanError::internal("plan comment get", other),
     })
 }
@@ -678,7 +940,7 @@ fn replace_ref(
       .optional()
       .map_err(|err| PlanError::internal("plan refs", err))?;
     if found.is_none() {
-      return Err(PlanError::ReferencedMissing);
+      return Err(PlanError::ReferencedMissing.note());
     }
     conn.execute(&insert_sql, params![id, OWNER, owner_id]).map_err(|err| PlanError::internal("plan refs", err))?;
   }

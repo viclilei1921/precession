@@ -101,18 +101,18 @@ impl DbState {
     // 校验库是否存在
     let DbStatus { exists, unlocked } = self.status();
     if exists || unlocked {
-      return Err(DbError::AlreadyExists);
+      return Err(DbError::AlreadyExists.note());
     }
 
     // 校验密码
     if password.is_empty() {
-      return Err(DbError::PasswordEmpty);
+      return Err(DbError::PasswordEmpty.note());
     }
     if password.len() < MIN_PASSWORD_LEN {
-      return Err(DbError::PasswordTooShort);
+      return Err(DbError::PasswordTooShort.note());
     }
     if password != password_confirm {
-      return Err(DbError::PasswordMismatch);
+      return Err(DbError::PasswordMismatch.note());
     }
 
     let (m_kib, t, p) = (KDF_M_KIB, KDF_T, KDF_P);
@@ -182,16 +182,16 @@ impl DbState {
     let DbStatus { exists, unlocked } = self.status();
 
     if !exists {
-      return Err(DbError::NotFound);
+      return Err(DbError::NotFound.note());
     }
     if unlocked {
-      return Err(DbError::AlreadyUnlocked);
+      return Err(DbError::AlreadyUnlocked.note());
     }
     if password.is_empty() {
-      return Err(DbError::PasswordEmpty);
+      return Err(DbError::PasswordEmpty.note());
     }
     if password.len() < MIN_PASSWORD_LEN {
-      return Err(DbError::PasswordTooShort);
+      return Err(DbError::PasswordTooShort.note());
     }
 
     let header = read_to_string(&self.header).map_err(|err| DbError::io("read key header", err))?;
@@ -248,7 +248,7 @@ impl DbState {
     let session = self.session.lock().expect("db session");
     match &*session {
       Some(session) => work(&session.conn),
-      None => Err(E::from(DbError::Locked)),
+      None => Err(E::from(DbError::Locked.note())),
     }
   }
 }

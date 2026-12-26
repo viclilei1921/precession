@@ -3,8 +3,8 @@ use serde::{Serialize, Serializer};
 
 /// 读取本机信息失败。
 ///
-/// 传给前端的是 `{ "code": 2001 }`。界面按码和语言取文案。
-/// 码从 2001 起按变体顺序固定，已经发出的码不再改。
+/// 传给前端的是 `{ "code": 1201 }`。界面按码和语言取文案。
+/// 模块号 `12`。已经发出的码不再改。
 /// `Display` 里的中文只给日志和调试看。
 #[derive(Debug, thiserror::Error)]
 pub enum SysError {
@@ -15,6 +15,15 @@ pub enum SysError {
 
 impl SysError {
   /// 记下底层原因，对外返回无法读取本机信息。
+  ///
+  /// # Arguments
+  ///
+  /// * `context` - 上下文
+  /// * `err` - 错误
+  ///
+  /// # Errors
+  ///
+  /// 返回 `SysError::Read`。
   pub(crate) fn read(context: &str, err: impl std::fmt::Display) -> Self {
     log::error!("{context}: {err}");
     Self::Read
@@ -23,7 +32,7 @@ impl SysError {
   /// 稳定错误码。
   pub const fn code(&self) -> u16 {
     match self {
-      Self::Read => 2001,
+      Self::Read => 1201,
     }
   }
 }
@@ -44,8 +53,8 @@ mod tests {
   #[test]
   fn serializes_code() {
     let err = SysError::Read;
-    assert_eq!(err.code(), 2001);
+    assert_eq!(err.code(), 1201);
     let value = serde_json::to_value(&err).expect("serialize failed!!");
-    assert_eq!(value, serde_json::json!({ "code": 2001 }));
+    assert_eq!(value, serde_json::json!({ "code": 1201 }));
   }
 }

@@ -6,11 +6,6 @@ use super::error::PlanError;
 use super::service;
 use crate::db::DbState;
 
-/// 阻塞任务失败时记下原因，对外只返回内部错误。
-fn plan_task<T>(joined: Result<Result<T, PlanError>, impl std::fmt::Display>) -> Result<T, PlanError> {
-  joined.map_err(|err| PlanError::internal("plan task", err))?
-}
-
 /// 列出未删除的计划。列表不带评论。
 ///
 /// # Arguments
@@ -31,7 +26,9 @@ fn plan_task<T>(joined: Result<Result<T, PlanError>, impl std::fmt::Display>) ->
 pub async fn plan_list(state: State<'_, DbState>, query: Option<PlanQuery>) -> Result<Vec<Plan>, PlanError> {
   let db = state.inner().clone();
   let query = query.unwrap_or_default();
-  plan_task(spawn_blocking(move || service::list(&db, &query)).await)
+  spawn_blocking(move || service::list_plans(&db, &query))
+    .await
+    .map_err(|err| PlanError::internal("plan list task", err))?
 }
 
 /// 读取一条计划，带评论。
@@ -54,7 +51,9 @@ pub async fn plan_list(state: State<'_, DbState>, query: Option<PlanQuery>) -> R
 #[tauri::command]
 pub async fn plan_get(state: State<'_, DbState>, id: String) -> Result<Plan, PlanError> {
   let db = state.inner().clone();
-  plan_task(spawn_blocking(move || service::get(&db, id.as_str())).await)
+  spawn_blocking(move || service::get_plan(&db, id.as_str()))
+    .await
+    .map_err(|err| PlanError::internal("plan get task", err))?
 }
 
 /// 新建计划。标题去掉首尾空白后不能为空。
@@ -81,13 +80,12 @@ pub async fn plan_get(state: State<'_, DbState>, id: String) -> Result<Plan, Pla
 #[tauri::command]
 pub async fn plan_create(state: State<'_, DbState>, input: PlanInput) -> Result<Plan, PlanError> {
   let db = state.inner().clone();
-  plan_task(
-    spawn_blocking(move || {
-      let input = service::prepare_input(input)?;
-      service::create(&db, input)
-    })
-    .await,
-  )
+  spawn_blocking(move || {
+    let input = service::prepare_input(input)?;
+    service::create(&db, input)
+  })
+  .await
+  .map_err(|err| PlanError::internal("plan create task", err))?
 }
 
 /// 更新计划。没传的字段保持原值。
@@ -114,13 +112,12 @@ pub async fn plan_create(state: State<'_, DbState>, input: PlanInput) -> Result<
 #[tauri::command]
 pub async fn plan_update(state: State<'_, DbState>, id: String, patch: PlanPatch) -> Result<Plan, PlanError> {
   let db = state.inner().clone();
-  plan_task(
-    spawn_blocking(move || {
-      let patch = service::prepare_patch(patch)?;
-      service::update(&db, id.as_str(), patch)
-    })
-    .await,
-  )
+  spawn_blocking(move || {
+    let patch = service::prepare_patch(patch)?;
+    service::update(&db, id.as_str(), patch)
+  })
+  .await
+  .map_err(|err| PlanError::internal("plan update task", err))?
 }
 
 /// 把计划标成已完成，并记下完成时间和结果。
@@ -144,7 +141,9 @@ pub async fn plan_update(state: State<'_, DbState>, id: String, patch: PlanPatch
 #[tauri::command]
 pub async fn plan_complete(state: State<'_, DbState>, id: String, result: String) -> Result<Plan, PlanError> {
   let db = state.inner().clone();
-  plan_task(spawn_blocking(move || service::complete(&db, id.as_str(), result.as_str())).await)
+  spawn_blocking(move || service::complete(&db, id.as_str(), result.as_str()))
+    .await
+    .map_err(|err| PlanError::internal("plan complete task", err))?
 }
 
 /// 软删计划，并清掉步骤、重复、提醒、评论和共用引用。
@@ -167,7 +166,9 @@ pub async fn plan_complete(state: State<'_, DbState>, id: String, result: String
 #[tauri::command]
 pub async fn plan_delete(state: State<'_, DbState>, id: String) -> Result<(), PlanError> {
   let db = state.inner().clone();
-  plan_task(spawn_blocking(move || service::delete(&db, id.as_str())).await)
+  spawn_blocking(move || service::delete(&db, id.as_str()))
+    .await
+    .map_err(|err| PlanError::internal("plan delete task", err))?
 }
 
 /// 列出未删除的清单。
@@ -188,7 +189,9 @@ pub async fn plan_delete(state: State<'_, DbState>, id: String) -> Result<(), Pl
 #[tauri::command]
 pub async fn plan_group_list(state: State<'_, DbState>) -> Result<Vec<PlanGroup>, PlanError> {
   let db = state.inner().clone();
-  plan_task(spawn_blocking(move || service::group_list(&db)).await)
+  spawn_blocking(move || service::group_list(&db))
+    .await
+    .map_err(|err| PlanError::internal("plan group list task", err))?
 }
 
 /// 新建清单。未删除的名称不能重复。
@@ -212,13 +215,12 @@ pub async fn plan_group_list(state: State<'_, DbState>) -> Result<Vec<PlanGroup>
 #[tauri::command]
 pub async fn plan_group_create(state: State<'_, DbState>, input: PlanGroupInput) -> Result<PlanGroup, PlanError> {
   let db = state.inner().clone();
-  plan_task(
-    spawn_blocking(move || {
-      let input = service::prepare_group(input)?;
-      service::group_create(&db, input)
-    })
-    .await,
-  )
+  spawn_blocking(move || {
+    let input = service::prepare_group(input)?;
+    service::group_create(&db, input)
+  })
+  .await
+  .map_err(|err| PlanError::internal("plan group create task", err))?
 }
 
 /// 更新清单。没传的字段保持原值。
@@ -238,7 +240,7 @@ pub async fn plan_group_create(state: State<'_, DbState>, input: PlanGroupInput)
 ///
 /// * [`PlanError::NameEmpty`] - 名称为空
 /// * [`PlanError::NameTaken`] - 名称已被使用
-/// * [`PlanError::NotFound`] - 清单不存在
+/// * [`PlanError::GroupNotFound`] - 清单不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
 #[tauri::command]
@@ -248,13 +250,12 @@ pub async fn plan_group_update(
   patch: PlanGroupPatch,
 ) -> Result<PlanGroup, PlanError> {
   let db = state.inner().clone();
-  plan_task(
-    spawn_blocking(move || {
-      let patch = service::prepare_group_patch(patch)?;
-      service::group_update(&db, id.as_str(), patch)
-    })
-    .await,
-  )
+  spawn_blocking(move || {
+    let patch = service::prepare_group_patch(patch)?;
+    service::group_update(&db, id.as_str(), patch)
+  })
+  .await
+  .map_err(|err| PlanError::internal("plan group update task", err))?
 }
 
 /// 软删清单，并把其中计划的清单引用置空。系统清单不能删。
@@ -272,13 +273,15 @@ pub async fn plan_group_update(
 /// # Errors
 ///
 /// * [`PlanError::GroupProtected`] - 系统清单不能删除
-/// * [`PlanError::NotFound`] - 清单不存在
+/// * [`PlanError::GroupNotFound`] - 清单不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
 #[tauri::command]
 pub async fn plan_group_delete(state: State<'_, DbState>, id: String) -> Result<(), PlanError> {
   let db = state.inner().clone();
-  plan_task(spawn_blocking(move || service::group_delete(&db, id.as_str())).await)
+  spawn_blocking(move || service::group_delete(&db, id.as_str()))
+    .await
+    .map_err(|err| PlanError::internal("plan group delete task", err))?
 }
 
 /// 给计划加一条评论。
@@ -307,13 +310,12 @@ pub async fn plan_comment_create(
   body: String,
 ) -> Result<PlanComment, PlanError> {
   let db = state.inner().clone();
-  plan_task(
-    spawn_blocking(move || {
-      let body = service::prepare_comment(&body)?;
-      service::comment_create(&db, plan_id.as_str(), &body)
-    })
-    .await,
-  )
+  spawn_blocking(move || {
+    let body = service::prepare_comment(&body)?;
+    service::comment_create(&db, plan_id.as_str(), &body)
+  })
+  .await
+  .map_err(|err| PlanError::internal("plan comment create task", err))?
 }
 
 /// 改一条评论。
@@ -332,7 +334,7 @@ pub async fn plan_comment_create(
 /// # Errors
 ///
 /// * [`PlanError::CommentEmpty`] - 评论为空
-/// * [`PlanError::NotFound`] - 评论不存在
+/// * [`PlanError::CommentNotFound`] - 评论不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
 #[tauri::command]
@@ -342,13 +344,12 @@ pub async fn plan_comment_update(
   body: String,
 ) -> Result<PlanComment, PlanError> {
   let db = state.inner().clone();
-  plan_task(
-    spawn_blocking(move || {
-      let body = service::prepare_comment(&body)?;
-      service::comment_update(&db, id.as_str(), &body)
-    })
-    .await,
-  )
+  spawn_blocking(move || {
+    let body = service::prepare_comment(&body)?;
+    service::comment_update(&db, id.as_str(), &body)
+  })
+  .await
+  .map_err(|err| PlanError::internal("plan comment update task", err))?
 }
 
 /// 删一条评论。
@@ -365,11 +366,13 @@ pub async fn plan_comment_update(
 ///
 /// # Errors
 ///
-/// * [`PlanError::NotFound`] - 评论不存在
+/// * [`PlanError::CommentNotFound`] - 评论不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
 #[tauri::command]
 pub async fn plan_comment_delete(state: State<'_, DbState>, id: String) -> Result<(), PlanError> {
   let db = state.inner().clone();
-  plan_task(spawn_blocking(move || service::comment_delete(&db, id.as_str())).await)
+  spawn_blocking(move || service::comment_delete(&db, id.as_str()))
+    .await
+    .map_err(|err| PlanError::internal("plan comment delete task", err))?
 }

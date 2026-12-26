@@ -1,16 +1,18 @@
 {
   "unknown": "Something went wrong. Please try again",
+  "common": {
+    "locked": "Database is locked",
+    "internal": "Operation failed"
+  },
   "db": {
     "wrongPassword": "Incorrect password",
     "passwordMismatch": "The two passwords do not match",
     "passwordEmpty": "Password cannot be empty",
-    "passwordTooShort": "Password must be at least 8 characters",
+    "passwordTooShort": "Password must be at least 6 characters",
     "alreadyExists": "Database already exists",
     "notFound": "Database does not exist",
     "corrupt": "Database is damaged",
-    "locked": "Database is locked",
     "io": "Cannot access the data directory",
-    "internal": "Operation failed",
     "alreadyUnlocked": "Database is already unlocked"
   },
   "sys": {
@@ -27,9 +29,9 @@
     "repeatInvalid": "Repeat rule is invalid",
     "commentEmpty": "Comment cannot be empty",
     "notFound": "Plan does not exist",
+    "groupNotFound": "List does not exist",
+    "commentNotFound": "Comment does not exist",
     "referencedMissing": "Referenced item does not exist",
-    "locked": "Database is locked",
-    "extraInvalid": "Extra field is invalid",
-    "internal": "Operation failed"
+    "extraInvalid": "Extra field is invalid"
   }
 }

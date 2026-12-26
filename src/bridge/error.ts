@@ -1,37 +1,42 @@
 /**
  * Rust 错误码到 `errors` 语言包键的对照。码是协议，已经发出的不再改。
- * 每个 Rust 模块占一个千位段：1xxx 数据库，2xxx 系统，3xxx 计划。新模块往后追加。
+ * 码是四位 `MMSS`：模块号从 10 起，后两位是模块内序号。
+ * `10` 公共，`11` 数据库，`12` 系统，`13` 计划。新模块往后追加。
  *
  * @remarks
  * 前端只根据数字码查语言包，不使用 Rust 的错误句子。
  */
 const ERROR_KEYS = {
-  1001: 'db.wrongPassword',
-  1002: 'db.passwordMismatch',
-  1003: 'db.passwordEmpty',
-  1004: 'db.passwordTooShort',
-  1005: 'db.alreadyExists',
-  1006: 'db.notFound',
-  1007: 'db.corrupt',
-  1008: 'db.locked',
-  1009: 'db.io',
-  1010: 'db.internal',
-  1011: 'db.alreadyUnlocked',
-  2001: 'sys.read',
-  3001: 'plan.titleEmpty',
-  3002: 'plan.stepTitleEmpty',
-  3003: 'plan.statusInvalid',
-  3004: 'plan.nameEmpty',
-  3005: 'plan.nameTaken',
-  3006: 'plan.groupProtected',
-  3007: 'plan.parentInvalid',
-  3008: 'plan.repeatInvalid',
-  3009: 'plan.commentEmpty',
-  3010: 'plan.notFound',
-  3011: 'plan.referencedMissing',
-  3012: 'plan.locked',
-  3013: 'plan.extraInvalid',
-  3014: 'plan.internal'
+  // 公共
+  1001: 'common.locked',
+  1002: 'common.internal',
+  // 数据库
+  1101: 'db.passwordEmpty',
+  1102: 'db.passwordTooShort',
+  1103: 'db.passwordMismatch',
+  1104: 'db.wrongPassword',
+  1120: 'db.alreadyExists',
+  1121: 'db.alreadyUnlocked',
+  1130: 'db.notFound',
+  1140: 'db.corrupt',
+  1141: 'db.io',
+  // 系统
+  1201: 'sys.read',
+  // 计划
+  1301: 'plan.titleEmpty',
+  1302: 'plan.stepTitleEmpty',
+  1303: 'plan.nameEmpty',
+  1304: 'plan.commentEmpty',
+  1305: 'plan.statusInvalid',
+  1306: 'plan.extraInvalid',
+  1307: 'plan.repeatInvalid',
+  1308: 'plan.parentInvalid',
+  1320: 'plan.nameTaken',
+  1321: 'plan.groupProtected',
+  1330: 'plan.notFound',
+  1331: 'plan.groupNotFound',
+  1332: 'plan.commentNotFound',
+  1333: 'plan.referencedMissing'
 } as const;
 
 /** 认得的错误，加上兜底的 `unknown`。也是 `errors` 语言包里的键。 */
@@ -53,7 +58,7 @@ export class AppError extends Error {
     this.code = code;
   }
 
-  /** 判断是不是某种错误，例如 `error.is('db.locked')`。 */
+  /** 判断是不是某种错误，例如 `error.is('common.locked')`。 */
   is(key: ErrorKey) {
     return this.key === key;
   }

@@ -18,7 +18,6 @@
     "empty": "—",
     "os": {
       "title": "系统",
-      "platform": "系统",
       "name": "系统名",
       "version": "版本",
       "shortVersion": "短版本",
@@ -27,19 +26,7 @@
       "kernel": "内核",
       "uptime": "运行时长",
       "bootTime": "开机时间",
-      "uptimeValue": "{{days}} 天 {{hours}} 小时 {{minutes}} 分",
-      "platforms": {
-        "windows": "Windows",
-        "macos": "macOS",
-        "linux": "Linux",
-        "ios": "iOS",
-        "android": "Android",
-        "freebsd": "FreeBSD",
-        "dragonfly": "DragonFly BSD",
-        "netbsd": "NetBSD",
-        "openbsd": "OpenBSD",
-        "solaris": "Solaris"
-      }
+      "uptimeValue": "{{days}} 天 {{hours}} 小时 {{minutes}} 分"
     },
     "cpu": {
       "title": "处理器",

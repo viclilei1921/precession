@@ -10,7 +10,6 @@ use super::error::SysError;
 /// 读取操作系统名称、版本、架构、主机名、内核和运行时间。
 pub(super) fn read_os() -> OsInfo {
   OsInfo {
-    platform: std::env::consts::OS.to_string(),
     name: System::name().ok(),
     version: System::os_version().unwrap_or_default(),
     arch: System::cpu_arch(),

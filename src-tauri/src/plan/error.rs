@@ -2,10 +2,11 @@ use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
 use crate::db::DbError;
+use crate::utils::{INTERNAL, LOCKED};
 
 /// 计划操作失败。
 ///
-/// 传给前端的是 `{ "code": 3001 }`。码从 3001 起按变体顺序固定，已经发出的码不再改。
+/// 传给前端的是 `{ "code": 1301 }`。模块号 `13`。未解锁和内部失败走公共码 `1001` / `1002`。已经发出的码不再改。
 #[derive(Debug, thiserror::Error)]
 pub enum PlanError {
   /// 标题不能为空
@@ -38,6 +39,12 @@ pub enum PlanError {
   /// 计划不存在
   #[error("计划不存在")]
   NotFound,
+  /// 清单不存在
+  #[error("清单不存在")]
+  GroupNotFound,
+  /// 评论不存在
+  #[error("评论不存在")]
+  CommentNotFound,
   /// 引用不存在
   #[error("引用不存在")]
   ReferencedMissing,
@@ -55,11 +62,6 @@ pub enum PlanError {
 impl PlanError {
   /// 记下底层原因，对外返回内部错误。
   ///
-  /// # parameters
-  ///
-  /// * `context` - 上下文
-  /// * `err` - 错误
-  ///
   /// # returns
   ///
   /// * `PlanError::Internal` - 操作失败
@@ -68,23 +70,33 @@ impl PlanError {
     Self::Internal
   }
 
+  /// 在发生处记下用户可见失败。内部错误已经在 `internal` 里写过底层原因。
+  pub(crate) fn note(self) -> Self {
+    if !matches!(self, Self::Internal) {
+      log::debug!("{self}");
+    }
+    self
+  }
+
   /// 稳定错误码。
   pub const fn code(&self) -> u16 {
     match self {
-      Self::TitleEmpty => 3001,
-      Self::StepTitleEmpty => 3002,
-      Self::StatusInvalid => 3003,
-      Self::NameEmpty => 3004,
-      Self::NameTaken => 3005,
-      Self::GroupProtected => 3006,
-      Self::ParentInvalid => 3007,
-      Self::RepeatInvalid => 3008,
-      Self::CommentEmpty => 3009,
-      Self::NotFound => 3010,
-      Self::ReferencedMissing => 3011,
-      Self::Locked => 3012,
-      Self::ExtraInvalid => 3013,
-      Self::Internal => 3014,
+      Self::TitleEmpty => 1301,
+      Self::StepTitleEmpty => 1302,
+      Self::NameEmpty => 1303,
+      Self::CommentEmpty => 1304,
+      Self::StatusInvalid => 1305,
+      Self::ExtraInvalid => 1306,
+      Self::RepeatInvalid => 1307,
+      Self::ParentInvalid => 1308,
+      Self::NameTaken => 1320,
+      Self::GroupProtected => 1321,
+      Self::NotFound => 1330,
+      Self::GroupNotFound => 1331,
+      Self::CommentNotFound => 1332,
+      Self::ReferencedMissing => 1333,
+      Self::Locked => LOCKED,
+      Self::Internal => INTERNAL,
     }
   }
 }
@@ -109,12 +121,33 @@ impl Serialize for PlanError {
 #[cfg(test)]
 mod tests {
   use super::PlanError;
+  use crate::utils::{INTERNAL, LOCKED};
 
   #[test]
   fn serializes_code() {
-    let err = PlanError::NotFound;
-    assert_eq!(err.code(), 3010);
-    let value = serde_json::to_value(&err).expect("serialize");
-    assert_eq!(value, serde_json::json!({ "code": 3010 }));
+    let cases = [
+      (PlanError::TitleEmpty, 1301),
+      (PlanError::StepTitleEmpty, 1302),
+      (PlanError::NameEmpty, 1303),
+      (PlanError::CommentEmpty, 1304),
+      (PlanError::StatusInvalid, 1305),
+      (PlanError::ExtraInvalid, 1306),
+      (PlanError::RepeatInvalid, 1307),
+      (PlanError::ParentInvalid, 1308),
+      (PlanError::NameTaken, 1320),
+      (PlanError::GroupProtected, 1321),
+      (PlanError::NotFound, 1330),
+      (PlanError::GroupNotFound, 1331),
+      (PlanError::CommentNotFound, 1332),
+      (PlanError::ReferencedMissing, 1333),
+      (PlanError::Locked, LOCKED),
+      (PlanError::Internal, INTERNAL),
+    ];
+
+    for (err, code) in cases {
+      assert_eq!(err.code(), code);
+      let value = serde_json::to_value(&err).expect("serialize");
+      assert_eq!(value, serde_json::json!({ "code": code }));
+    }
   }
 }

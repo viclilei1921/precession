@@ -1,24 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { OsInfo, Platform } from '@/bridge';
+import type { OsInfo } from '@/bridge';
 import { osInfoQuery } from '../../queries';
 import { textOrEmpty } from './format';
 import { InfoRows } from './info-rows';
 import { QueryStatus } from './query-status';
 import type { InfoRow, Translate } from './types';
-
-const PLATFORMS: readonly Platform[] = [
-  'linux',
-  'macos',
-  'ios',
-  'freebsd',
-  'dragonfly',
-  'netbsd',
-  'openbsd',
-  'solaris',
-  'android',
-  'windows'
-];
 
 export function OsPanel() {
   const { t, i18n } = useTranslation('settings');
@@ -35,7 +22,6 @@ export function OsPanel() {
 
 function osRows(os: OsInfo, t: Translate, empty: string, language: string): InfoRow[] {
   return [
-    { label: t('device.os.platform'), value: platformLabel(os.platform, t, empty) },
     { label: t('device.os.name'), value: textOrEmpty(os.name, empty) },
     { label: t('device.os.version'), value: textOrEmpty(os.version, empty) },
     { label: t('device.os.shortVersion'), value: textOrEmpty(os.shortVersion, empty) },
@@ -45,18 +31,6 @@ function osRows(os: OsInfo, t: Translate, empty: string, language: string): Info
     { label: t('device.os.uptime'), value: formatUptime(os.uptime, t, empty) },
     { label: t('device.os.bootTime'), value: formatBootTime(os.bootTime, language, empty) }
   ];
-}
-
-function platformLabel(value: string, t: Translate, empty: string) {
-  if (isPlatform(value)) {
-    return t(`device.os.platforms.${value}`);
-  }
-
-  return textOrEmpty(value, empty);
-}
-
-function isPlatform(value: string): value is Platform {
-  return PLATFORMS.some((platform) => platform === value);
 }
 
 function formatUptime(seconds: number | null, t: Translate, empty: string) {

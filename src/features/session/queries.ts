@@ -28,7 +28,7 @@ function markLocked(queryClient: QueryClient) {
  */
 export function bindSession(queryClient: QueryClient) {
   const onError = (error: unknown) => {
-    if (isAppError(error, 'db.locked')) {
+    if (isAppError(error, 'common.locked')) {
       // 缓存正在派发事件，等这一轮结束再改。
       queueMicrotask(() => markLocked(queryClient));
     }

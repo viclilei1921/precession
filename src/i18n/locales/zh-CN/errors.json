@@ -1,16 +1,18 @@
 {
   "unknown": "出了点问题，请再试一次",
+  "common": {
+    "locked": "数据库未解锁",
+    "internal": "操作失败"
+  },
   "db": {
     "wrongPassword": "密码不正确",
     "passwordMismatch": "两次输入的密码不一致",
     "passwordEmpty": "密码不能为空",
-    "passwordTooShort": "密码至少 8 位",
+    "passwordTooShort": "密码至少 6 位",
     "alreadyExists": "数据库已存在",
     "notFound": "数据库不存在",
     "corrupt": "数据库损坏",
-    "locked": "数据库未解锁",
     "io": "无法访问数据目录",
-    "internal": "操作失败",
     "alreadyUnlocked": "数据库已解锁"
   },
   "sys": {
@@ -27,9 +29,9 @@
     "repeatInvalid": "重复设置不正确",
     "commentEmpty": "评论不能为空",
     "notFound": "计划不存在",
+    "groupNotFound": "清单不存在",
+    "commentNotFound": "评论不存在",
     "referencedMissing": "引用不存在",
-    "locked": "数据库未解锁",
-    "extraInvalid": "扩展字段不正确",
-    "internal": "操作失败"
+    "extraInvalid": "扩展字段不正确"
   }
 }

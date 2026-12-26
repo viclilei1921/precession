@@ -24,8 +24,8 @@ use serde_json::Value;
 ///
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn list(db: &DbState, query: &PlanQuery) -> Result<Vec<Plan>, PlanError> {
-  db.with_conn(|conn| repository::list(conn, query))
+pub fn list_plans(db: &DbState, query: &PlanQuery) -> Result<Vec<Plan>, PlanError> {
+  db.with_conn(|conn| repository::list_plans(conn, query))
 }
 
 /// 读取一条计划，带评论。
@@ -40,8 +40,8 @@ pub fn list(db: &DbState, query: &PlanQuery) -> Result<Vec<Plan>, PlanError> {
 /// * [`PlanError::NotFound`] - 计划不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn get(db: &DbState, id: &str) -> Result<Plan, PlanError> {
-  db.with_conn(|conn| repository::get(conn, id))
+pub fn get_plan(db: &DbState, id: &str) -> Result<Plan, PlanError> {
+  db.with_conn(|conn| repository::get_plan(conn, id))
 }
 
 /// 新建计划。清单和父计划必须指向仍存在的行。
@@ -87,7 +87,7 @@ pub fn create(db: &DbState, input: PlanInput) -> Result<Plan, PlanError> {
 pub fn update(db: &DbState, id: &str, patch: PlanPatch) -> Result<Plan, PlanError> {
   db.with_conn(|conn| {
     if patch.is_empty() {
-      return repository::get(conn, id);
+      return repository::get_plan(conn, id);
     }
     if let Some(group_id) = &patch.group_id {
       if !patch.clear_group_id {
@@ -177,7 +177,7 @@ pub fn group_create(db: &DbState, input: PlanGroupInput) -> Result<PlanGroup, Pl
 ///
 /// # Errors
 ///
-/// * [`PlanError::NotFound`] - 清单不存在
+/// * [`PlanError::GroupNotFound`] - 清单不存在
 /// * [`PlanError::NameTaken`] - 名称已被使用
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
@@ -200,14 +200,14 @@ pub fn group_update(db: &DbState, id: &str, patch: PlanGroupPatch) -> Result<Pla
 /// # Errors
 ///
 /// * [`PlanError::GroupProtected`] - 系统清单不能删除
-/// * [`PlanError::NotFound`] - 清单不存在
+/// * [`PlanError::GroupNotFound`] - 清单不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
 pub fn group_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
   db.with_conn(|conn| {
     let group = repository::group_get(conn, id)?;
     if group.system {
-      return Err(PlanError::GroupProtected);
+      return Err(PlanError::GroupProtected.note());
     }
     repository::group_delete(conn, id)
   })
@@ -228,8 +228,8 @@ pub fn group_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
 /// * [`PlanError::Internal`] - 内部错误
 pub fn comment_create(db: &DbState, plan_id: &str, body: &str) -> Result<PlanComment, PlanError> {
   db.with_conn(|conn| {
-    if !repository::plan_exists(conn, plan_id)? {
-      return Err(PlanError::NotFound);
+    if !repository::exists(conn, plan_id)? {
+      return Err(PlanError::NotFound.note());
     }
     repository::comment_create(conn, plan_id, body)
   })
@@ -245,7 +245,7 @@ pub fn comment_create(db: &DbState, plan_id: &str, body: &str) -> Result<PlanCom
 ///
 /// # Errors
 ///
-/// * [`PlanError::NotFound`] - 评论不存在
+/// * [`PlanError::CommentNotFound`] - 评论不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
 pub fn comment_update(db: &DbState, id: &str, body: &str) -> Result<PlanComment, PlanError> {
@@ -261,7 +261,7 @@ pub fn comment_update(db: &DbState, id: &str, body: &str) -> Result<PlanComment,
 ///
 /// # Errors
 ///
-/// * [`PlanError::NotFound`] - 评论不存在
+/// * [`PlanError::CommentNotFound`] - 评论不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
 pub fn comment_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
@@ -284,10 +284,10 @@ pub fn comment_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
 pub(super) fn prepare_input(mut input: PlanInput) -> Result<PlanInput, PlanError> {
   input.title = input.title.trim().to_string();
   if input.title.is_empty() {
-    return Err(PlanError::TitleEmpty);
+    return Err(PlanError::TitleEmpty.note());
   }
   if !STATUSES.contains(&input.status.as_str()) {
-    return Err(PlanError::StatusInvalid);
+    return Err(PlanError::StatusInvalid.note());
   }
   check_extra(&input.extra)?;
   check_steps(&input.steps)?;
@@ -313,13 +313,13 @@ pub(super) fn prepare_patch(mut patch: PlanPatch) -> Result<PlanPatch, PlanError
   if let Some(title) = &patch.title {
     let title = title.trim().to_string();
     if title.is_empty() {
-      return Err(PlanError::TitleEmpty);
+      return Err(PlanError::TitleEmpty.note());
     }
     patch.title = Some(title);
   }
   if let Some(status) = &patch.status {
     if !STATUSES.contains(&status.as_str()) {
-      return Err(PlanError::StatusInvalid);
+      return Err(PlanError::StatusInvalid.note());
     }
   }
   if patch.extra.is_some() {
@@ -339,7 +339,7 @@ pub(super) fn prepare_patch(mut patch: PlanPatch) -> Result<PlanPatch, PlanError
 pub(super) fn prepare_group(mut input: PlanGroupInput) -> Result<PlanGroupInput, PlanError> {
   input.name = input.name.trim().to_string();
   if input.name.is_empty() {
-    return Err(PlanError::NameEmpty);
+    return Err(PlanError::NameEmpty.note());
   }
   Ok(input)
 }
@@ -349,7 +349,7 @@ pub(super) fn prepare_group_patch(mut patch: PlanGroupPatch) -> Result<PlanGroup
   if let Some(name) = &patch.name {
     let name = name.trim().to_string();
     if name.is_empty() {
-      return Err(PlanError::NameEmpty);
+      return Err(PlanError::NameEmpty.note());
     }
     patch.name = Some(name);
   }
@@ -360,7 +360,7 @@ pub(super) fn prepare_group_patch(mut patch: PlanGroupPatch) -> Result<PlanGroup
 pub(super) fn prepare_comment(body: &str) -> Result<String, PlanError> {
   let body = body.trim().to_string();
   if body.is_empty() {
-    return Err(PlanError::CommentEmpty);
+    return Err(PlanError::CommentEmpty.note());
   }
   Ok(body)
 }
@@ -370,14 +370,14 @@ fn check_extra(extra: &Option<Value>) -> Result<(), PlanError> {
   match extra {
     None | Some(Value::Null) => Ok(()),
     Some(Value::Object(_)) => Ok(()),
-    Some(_) => Err(PlanError::ExtraInvalid),
+    Some(_) => Err(PlanError::ExtraInvalid.note()),
   }
 }
 
 /// 每一步的标题去掉空白后都不能为空。
 fn check_steps(steps: &[PlanStepInput]) -> Result<(), PlanError> {
   if steps.iter().any(|step| step.title.trim().is_empty()) {
-    return Err(PlanError::StepTitleEmpty);
+    return Err(PlanError::StepTitleEmpty.note());
   }
   Ok(())
 }
@@ -386,7 +386,7 @@ fn check_steps(steps: &[PlanStepInput]) -> Result<(), PlanError> {
 fn check_repeat(repeat: Option<&PlanRepeatInput>) -> Result<(), PlanError> {
   if let Some(repeat) = repeat {
     if !repeat_kind_ok(&repeat.kind) || repeat.interval < 1 {
-      return Err(PlanError::RepeatInvalid);
+      return Err(PlanError::RepeatInvalid.note());
     }
   }
   Ok(())
@@ -394,23 +394,25 @@ fn check_repeat(repeat: Option<&PlanRepeatInput>) -> Result<(), PlanError> {
 
 /// 清单必须仍存在且未删除。
 fn ensure_group(conn: &Connection, id: &str) -> Result<(), PlanError> {
-  if repository::group_exists(conn, id)? { Ok(()) } else { Err(PlanError::ReferencedMissing) }
+  if repository::group_exists(conn, id)? { Ok(()) } else { Err(PlanError::ReferencedMissing.note()) }
 }
 
 /// 父计划必须仍存在，且沿父链向上不能回到自己。
+///
+/// `parent_of` 返回两层 `Option`：`None` 表示当前节点不存在；`Some(None)` 表示已走到没有父计划的根。
 fn ensure_parent(conn: &Connection, plan_id: Option<&str>, parent_id: &str) -> Result<(), PlanError> {
   let mut cursor = parent_id.to_string();
   for _ in 0..64 {
     if plan_id.is_some_and(|id| cursor == id) {
-      return Err(PlanError::ParentInvalid);
+      return Err(PlanError::ParentInvalid.note());
     }
     match repository::parent_of(conn, &cursor)? {
-      None => return Err(PlanError::ReferencedMissing),
+      None => return Err(PlanError::ReferencedMissing.note()),
       Some(None) => return Ok(()),
       Some(Some(next)) => cursor = next,
     }
   }
-  Err(PlanError::ParentInvalid)
+  Err(PlanError::ParentInvalid.note())
 }
 
 #[cfg(test)]
@@ -451,7 +453,7 @@ mod tests {
     assert!(done.completed_at.is_some());
 
     db.lock().expect("lock");
-    assert!(matches!(list(&db, &PlanQuery::default()), Err(PlanError::Locked)));
+    assert!(matches!(list_plans(&db, &PlanQuery::default()), Err(PlanError::Locked)));
   }
 
   #[test]
@@ -498,15 +500,15 @@ mod tests {
     ));
 
     comment_create(&db, &item.id, "记得带水").expect("comment");
-    let detail = get(&db, &item.id).expect("detail");
+    let detail = get_plan(&db, &item.id).expect("detail");
     assert_eq!(detail.comments.len(), 1);
-    let listed = list(&db, &PlanQuery::default()).expect("list");
+    let listed = list_plans(&db, &PlanQuery::default()).expect("list");
     let listed_item = listed.iter().find(|plan| plan.id == item.id).expect("listed");
     assert!(listed_item.comments.is_empty());
 
     delete(&db, &item.id).expect("delete plan");
-    assert!(matches!(get(&db, &item.id), Err(PlanError::NotFound)));
-    let child = get(&db, &child.id).expect("child remains");
+    assert!(matches!(get_plan(&db, &item.id), Err(PlanError::NotFound)));
+    let child = get_plan(&db, &child.id).expect("child remains");
     assert!(child.parent_id.is_none());
 
     let mut parked = sample();
@@ -514,6 +516,6 @@ mod tests {
     parked.group_id = Some(group.id.clone());
     let parked = create(&db, prepare_input(parked).expect("parked input")).expect("parked");
     group_delete(&db, &group.id).expect("delete group");
-    assert!(get(&db, &parked.id).expect("parked").group_id.is_none());
+    assert!(get_plan(&db, &parked.id).expect("parked").group_id.is_none());
   }
 }

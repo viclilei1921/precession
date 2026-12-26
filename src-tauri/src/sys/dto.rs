@@ -4,8 +4,6 @@ use serde::Serialize;
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OsInfo {
-  /// 平台名，和前端 `device.os.platforms` 的键一致
-  pub(super) platform: String,
   /// 系统名，如 Windows、Ubuntu
   pub(super) name: Option<String>,
   /// 系统版本
