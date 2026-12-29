@@ -33,5 +33,38 @@
     "commentNotFound": "Comment does not exist",
     "referencedMissing": "Referenced item does not exist",
     "extraInvalid": "Extra field is invalid"
+  },
+  "journal": {
+    "titleEmpty": "Title cannot be empty",
+    "kindInvalid": "Kind is invalid",
+    "extraInvalid": "Extra field is invalid",
+    "linkInvalid": "Link is invalid",
+    "linkTaken": "Link already exists",
+    "notFound": "Journal does not exist",
+    "linkNotFound": "Link does not exist",
+    "referencedMissing": "Referenced item does not exist"
+  },
+  "growth": {
+    "titleEmpty": "Title cannot be empty",
+    "kindInvalid": "Kind is invalid",
+    "extraInvalid": "Extra field is invalid",
+    "measureInvalid": "Measure value is invalid",
+    "notFound": "Growth record does not exist",
+    "measureNotFound": "Measure does not exist",
+    "referencedMissing": "Referenced item does not exist"
+  },
+  "library": {
+    "titleEmpty": "Title cannot be empty",
+    "statusInvalid": "Status is invalid",
+    "progressInvalid": "Progress is invalid",
+    "kindInvalid": "Kind is invalid",
+    "extraInvalid": "Extra field is invalid",
+    "fieldInvalid": "Page or rating is invalid",
+    "notFound": "Book does not exist",
+    "noteNotFound": "Note does not exist"
+  },
+  "setting": {
+    "keyEmpty": "Setting key cannot be empty",
+    "valueInvalid": "Setting value is invalid"
   }
 }

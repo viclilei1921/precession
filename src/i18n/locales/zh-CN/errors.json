@@ -33,5 +33,38 @@
     "commentNotFound": "评论不存在",
     "referencedMissing": "引用不存在",
     "extraInvalid": "扩展字段不正确"
+  },
+  "journal": {
+    "titleEmpty": "标题不能为空",
+    "kindInvalid": "类型不正确",
+    "extraInvalid": "扩展字段不正确",
+    "linkInvalid": "流转不正确",
+    "linkTaken": "流转已存在",
+    "notFound": "手记不存在",
+    "linkNotFound": "流转不存在",
+    "referencedMissing": "引用不存在"
+  },
+  "growth": {
+    "titleEmpty": "标题不能为空",
+    "kindInvalid": "类型不正确",
+    "extraInvalid": "扩展字段不正确",
+    "measureInvalid": "测量数值不正确",
+    "notFound": "成长记录不存在",
+    "measureNotFound": "测量不存在",
+    "referencedMissing": "引用不存在"
+  },
+  "library": {
+    "titleEmpty": "标题不能为空",
+    "statusInvalid": "状态不正确",
+    "progressInvalid": "进度不正确",
+    "kindInvalid": "类型不正确",
+    "extraInvalid": "扩展字段不正确",
+    "fieldInvalid": "页码或评分不正确",
+    "notFound": "书籍不存在",
+    "noteNotFound": "笔记不存在"
+  },
+  "setting": {
+    "keyEmpty": "设置键不能为空",
+    "valueInvalid": "设置值不正确"
   }
 }

@@ -1,7 +1,7 @@
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
-use crate::db::DbError;
+use crate::db_vault::DbError;
 use crate::utils::{INTERNAL, LOCKED};
 
 /// 计划操作失败。

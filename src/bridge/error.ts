@@ -1,7 +1,7 @@
 /**
  * Rust 错误码到 `errors` 语言包键的对照。码是协议，已经发出的不再改。
  * 码是四位 `MMSS`：模块号从 10 起，后两位是模块内序号。
- * `10` 公共，`11` 数据库，`12` 系统，`13` 计划。新模块往后追加。
+ * `10` 公共，`11` 数据库，`12` 系统，`13` 计划，`14` 手记，`15` 成长，`16` 书库，`17` 设置。新模块往后追加。
  *
  * @remarks
  * 前端只根据数字码查语言包，不使用 Rust 的错误句子。
@@ -36,7 +36,36 @@ const ERROR_KEYS = {
   1330: 'plan.notFound',
   1331: 'plan.groupNotFound',
   1332: 'plan.commentNotFound',
-  1333: 'plan.referencedMissing'
+  1333: 'plan.referencedMissing',
+  // 手记
+  1401: 'journal.titleEmpty',
+  1402: 'journal.kindInvalid',
+  1403: 'journal.extraInvalid',
+  1404: 'journal.linkInvalid',
+  1420: 'journal.linkTaken',
+  1430: 'journal.notFound',
+  1431: 'journal.linkNotFound',
+  1432: 'journal.referencedMissing',
+  // 成长
+  1501: 'growth.titleEmpty',
+  1502: 'growth.kindInvalid',
+  1503: 'growth.extraInvalid',
+  1504: 'growth.measureInvalid',
+  1530: 'growth.notFound',
+  1531: 'growth.measureNotFound',
+  1532: 'growth.referencedMissing',
+  // 书库
+  1601: 'library.titleEmpty',
+  1602: 'library.statusInvalid',
+  1603: 'library.progressInvalid',
+  1604: 'library.kindInvalid',
+  1605: 'library.extraInvalid',
+  1606: 'library.fieldInvalid',
+  1630: 'library.notFound',
+  1631: 'library.noteNotFound',
+  // 设置
+  1701: 'setting.keyEmpty',
+  1702: 'setting.valueInvalid'
 } as const;
 
 /** 认得的错误，加上兜底的 `unknown`。也是 `errors` 语言包里的键。 */

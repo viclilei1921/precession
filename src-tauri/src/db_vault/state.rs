@@ -256,7 +256,7 @@ impl DbState {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::db::constants::PROBE_VALUE;
+  use crate::db_vault::constants::PROBE_VALUE;
 
   /// 创建临时目录和数据库状态
   fn setup() -> (tempfile::TempDir, DbState) {
@@ -297,7 +297,46 @@ mod tests {
         conn.query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| row.get(0)).map_err(|_| DbError::Internal)
       })
       .expect("migrations");
-    assert_eq!(versions, 2);
+    assert_eq!(versions, 5);
+
+    let journal_tables: i64 = db
+      .with_conn(|conn| {
+        conn
+          .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('journal', 'journal_link')",
+            [],
+            |row| row.get(0),
+          )
+          .map_err(|_| DbError::Internal)
+      })
+      .expect("journal tables");
+    assert_eq!(journal_tables, 2);
+
+    let growth_tables: i64 = db
+      .with_conn(|conn| {
+        conn
+          .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('growth', 'growth_measure')",
+            [],
+            |row| row.get(0),
+          )
+          .map_err(|_| DbError::Internal)
+      })
+      .expect("growth tables");
+    assert_eq!(growth_tables, 2);
+
+    let library_tables: i64 = db
+      .with_conn(|conn| {
+        conn
+          .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('book', 'book_note')",
+            [],
+            |row| row.get(0),
+          )
+          .map_err(|_| DbError::Internal)
+      })
+      .expect("library tables");
+    assert_eq!(library_tables, 2);
 
     // 校验sqlite文件
     let bytes = std::fs::read(&db.sqlite).expect("read sqlite failed!!!");

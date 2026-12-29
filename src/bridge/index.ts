@@ -1,7 +1,10 @@
 export * from './db';
 export { AppError, type ErrorKey, isAppError, toAppError } from './error';
+export * from './growth';
+export * from './journal';
+export * from './library';
 export * from './log';
 export * from './plan';
-export * from './settings';
+export * from './setting';
 export * from './sys';
 export * from './window';

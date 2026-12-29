@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { logError } from '../bridge/log';
-import { readSetting, writeSetting } from '../bridge/settings';
+import type { Setting } from '../bridge/setting';
+import { loadSettings as loadSettingRows, saveSetting } from '../bridge/setting';
 import { setWindowBackgroundColor } from '../bridge/window';
 
 /** 浅色窗口底，对应 `--background` / `#F6F9FC`。 */
@@ -47,8 +48,8 @@ let settings: Settings = { language: 'system', theme: 'system' };
 let opening: Promise<void> | undefined;
 
 /**
- * 在首屏渲染前调用。读一次 `data/settings.json`。
- * 文件没有、某个值不认识，或整份读不出来时用默认值，不挡住启动。
+ * 在首屏渲染前调用。从明文库读一次语言和主题。
+ * 库里没有、某个值不认识，或整份读不出来时用默认值，不挡住启动。
  */
 export function setupSettings() {
   opening ??= loadSettings();
@@ -87,7 +88,7 @@ export async function writeLanguagePreference(next: LanguagePreference) {
     return;
   }
 
-  await writeSetting(KEY_LANGUAGE, next);
+  await saveSetting(KEY_LANGUAGE, next);
   update({ language: next });
 }
 
@@ -105,7 +106,7 @@ export async function setTheme(next: ThemePreference) {
     return;
   }
 
-  await writeSetting(KEY_THEME, next);
+  await saveSetting(KEY_THEME, next);
   update({ theme: next });
   applyTheme();
 }
@@ -113,8 +114,11 @@ export async function setTheme(next: ThemePreference) {
 /** 加载设置。 */
 async function loadSettings() {
   try {
-    const [storedLanguage, storedTheme] = await Promise.all([readSetting(KEY_LANGUAGE), readSetting(KEY_THEME)]);
-    update({ language: parseLanguage(storedLanguage), theme: parseTheme(storedTheme) });
+    const rows = await loadSettingRows([KEY_LANGUAGE, KEY_THEME]);
+    update({
+      language: parseLanguage(settingValue(rows, KEY_LANGUAGE)),
+      theme: parseTheme(settingValue(rows, KEY_THEME))
+    });
   } catch (caught) {
     logError(caught);
   }
@@ -132,6 +136,11 @@ function update(patch: Partial<Settings>) {
   for (const listener of listeners) {
     listener();
   }
+}
+
+/** 从读取结果里取出一个键。没有该键时返回 `undefined`。 */
+function settingValue(rows: Setting[], key: string) {
+  return rows.find((row) => row.key === key)?.value;
 }
 
 /** 解析语言偏好。 */

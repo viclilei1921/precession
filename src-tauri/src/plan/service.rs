@@ -9,7 +9,7 @@ use super::dto::{
 };
 use super::error::PlanError;
 use super::repository;
-use crate::db::DbState;
+use crate::db_vault::DbState;
 use crate::utils::now_unix_ms;
 use serde_json::Value;
 
@@ -24,7 +24,7 @@ use serde_json::Value;
 ///
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn list_plans(db: &DbState, query: &PlanQuery) -> Result<Vec<Plan>, PlanError> {
+pub(super) fn list_plans(db: &DbState, query: &PlanQuery) -> Result<Vec<Plan>, PlanError> {
   db.with_conn(|conn| repository::list_plans(conn, query))
 }
 
@@ -40,7 +40,7 @@ pub fn list_plans(db: &DbState, query: &PlanQuery) -> Result<Vec<Plan>, PlanErro
 /// * [`PlanError::NotFound`] - 计划不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn get_plan(db: &DbState, id: &str) -> Result<Plan, PlanError> {
+pub(super) fn get_plan(db: &DbState, id: &str) -> Result<Plan, PlanError> {
   db.with_conn(|conn| repository::get_plan(conn, id))
 }
 
@@ -57,7 +57,7 @@ pub fn get_plan(db: &DbState, id: &str) -> Result<Plan, PlanError> {
 /// * [`PlanError::ParentInvalid`] - 父计划不正确
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn create(db: &DbState, input: PlanInput) -> Result<Plan, PlanError> {
+pub(super) fn create(db: &DbState, input: PlanInput) -> Result<Plan, PlanError> {
   db.with_conn(|conn| {
     if let Some(group_id) = &input.group_id {
       ensure_group(conn, group_id)?;
@@ -84,7 +84,7 @@ pub fn create(db: &DbState, input: PlanInput) -> Result<Plan, PlanError> {
 /// * [`PlanError::ParentInvalid`] - 父链成环或父计划不正确
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn update(db: &DbState, id: &str, patch: PlanPatch) -> Result<Plan, PlanError> {
+pub(super) fn update(db: &DbState, id: &str, patch: PlanPatch) -> Result<Plan, PlanError> {
   db.with_conn(|conn| {
     if patch.is_empty() {
       return repository::get_plan(conn, id);
@@ -116,7 +116,7 @@ pub fn update(db: &DbState, id: &str, patch: PlanPatch) -> Result<Plan, PlanErro
 /// * [`PlanError::NotFound`] - 计划不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn complete(db: &DbState, id: &str, result: &str) -> Result<Plan, PlanError> {
+pub(super) fn complete(db: &DbState, id: &str, result: &str) -> Result<Plan, PlanError> {
   let now = now_unix_ms();
   db.with_conn(|conn| repository::complete(conn, id, STATUS_DONE, result, now))
 }
@@ -133,7 +133,7 @@ pub fn complete(db: &DbState, id: &str, result: &str) -> Result<Plan, PlanError>
 /// * [`PlanError::NotFound`] - 计划不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn delete(db: &DbState, id: &str) -> Result<(), PlanError> {
+pub(super) fn delete(db: &DbState, id: &str) -> Result<(), PlanError> {
   db.with_conn(|conn| repository::delete(conn, id))
 }
 
@@ -147,7 +147,7 @@ pub fn delete(db: &DbState, id: &str) -> Result<(), PlanError> {
 ///
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn group_list(db: &DbState) -> Result<Vec<PlanGroup>, PlanError> {
+pub(super) fn group_list(db: &DbState) -> Result<Vec<PlanGroup>, PlanError> {
   db.with_conn(repository::group_list)
 }
 
@@ -163,7 +163,7 @@ pub fn group_list(db: &DbState) -> Result<Vec<PlanGroup>, PlanError> {
 /// * [`PlanError::NameTaken`] - 名称已被使用
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn group_create(db: &DbState, input: PlanGroupInput) -> Result<PlanGroup, PlanError> {
+pub(super) fn group_create(db: &DbState, input: PlanGroupInput) -> Result<PlanGroup, PlanError> {
   db.with_conn(|conn| repository::group_create(conn, &input))
 }
 
@@ -181,7 +181,7 @@ pub fn group_create(db: &DbState, input: PlanGroupInput) -> Result<PlanGroup, Pl
 /// * [`PlanError::NameTaken`] - 名称已被使用
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn group_update(db: &DbState, id: &str, patch: PlanGroupPatch) -> Result<PlanGroup, PlanError> {
+pub(super) fn group_update(db: &DbState, id: &str, patch: PlanGroupPatch) -> Result<PlanGroup, PlanError> {
   db.with_conn(|conn| {
     if patch.is_empty() {
       return repository::group_get(conn, id);
@@ -203,7 +203,7 @@ pub fn group_update(db: &DbState, id: &str, patch: PlanGroupPatch) -> Result<Pla
 /// * [`PlanError::GroupNotFound`] - 清单不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn group_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
+pub(super) fn group_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
   db.with_conn(|conn| {
     let group = repository::group_get(conn, id)?;
     if group.system {
@@ -226,7 +226,7 @@ pub fn group_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
 /// * [`PlanError::NotFound`] - 计划不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn comment_create(db: &DbState, plan_id: &str, body: &str) -> Result<PlanComment, PlanError> {
+pub(super) fn comment_create(db: &DbState, plan_id: &str, body: &str) -> Result<PlanComment, PlanError> {
   db.with_conn(|conn| {
     if !repository::exists(conn, plan_id)? {
       return Err(PlanError::NotFound.note());
@@ -248,7 +248,7 @@ pub fn comment_create(db: &DbState, plan_id: &str, body: &str) -> Result<PlanCom
 /// * [`PlanError::CommentNotFound`] - 评论不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn comment_update(db: &DbState, id: &str, body: &str) -> Result<PlanComment, PlanError> {
+pub(super) fn comment_update(db: &DbState, id: &str, body: &str) -> Result<PlanComment, PlanError> {
   db.with_conn(|conn| repository::comment_update(conn, id, body))
 }
 
@@ -264,7 +264,7 @@ pub fn comment_update(db: &DbState, id: &str, body: &str) -> Result<PlanComment,
 /// * [`PlanError::CommentNotFound`] - 评论不存在
 /// * [`PlanError::Locked`] - 数据库未解锁
 /// * [`PlanError::Internal`] - 内部错误
-pub fn comment_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
+pub(super) fn comment_delete(db: &DbState, id: &str) -> Result<(), PlanError> {
   db.with_conn(|conn| repository::comment_delete(conn, id))
 }
 

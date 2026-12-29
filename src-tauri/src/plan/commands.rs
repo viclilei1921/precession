@@ -4,7 +4,7 @@ use tauri::async_runtime::spawn_blocking;
 use super::dto::{Plan, PlanComment, PlanGroup, PlanGroupInput, PlanGroupPatch, PlanInput, PlanPatch, PlanQuery};
 use super::error::PlanError;
 use super::service;
-use crate::db::DbState;
+use crate::db_vault::DbState;
 
 /// 列出未删除的计划。列表不带评论。
 ///

@@ -15,8 +15,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2.13", features = ["tray-icon"] }
-# 明文偏好。相对路径落在 app_data_dir，应用只打开 data/settings.json。
-tauri-plugin-store = "2.5.1"
 # 前后端共用日志。目标、级别和轮转在 src/log.rs。
 tauri-plugin-log = "2"
 log = "0.4"

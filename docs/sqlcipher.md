@@ -66,6 +66,8 @@ sudo apt install -y build-essential pkg-config perl
 | `data/db/data.sqlite`     | SQLCipher 加密库。没有正确 DEK 时，文件头不是明文 SQLite 头       |
 | `data/db/key.header.json` | 密钥头：盐、Argon2id 参数、被 KEK 包装的 DEK。内容是一行紧凑 JSON |
 | `key.header.json.tmp`     | 写头文件时的临时稿。写完立刻改名为 `key.header.json`，平时不留    |
+| `data/db/open.sqlite`     | 明文库。启动即可打开，锁定加密库时不关闭。设置和日常书库走这里    |
+| `data/db/library/`        | 日常书籍文件。相对路径的根是 `data/db/`                           |
 
 `exists` 看的是这两个正式文件：库文件或密钥头有一个存在，就算已建库。两边都没有才允许创建。
 
@@ -113,27 +115,25 @@ KEK 只活在 `create_dek` / `decrypt_dek` 内部，不会交给开库。建库�
 
 ## 代码层次
 
-加密放在 `db::crypto` 里。它只处理字节和密钥头，不知道文件路径，也不打开 SQLite。`db` 负责路径、连接和会话，自己不实现 Argon2 或 XChaCha20。
+加密放在 `db_vault::crypto` 里。它只处理字节和密钥头，不知道文件路径，也不打开 SQLite。`db_vault` 负责路径、连接和会话，自己不实现 Argon2 或 XChaCha20。
 
 ```mermaid
 %%{init: { "flowchart": { "htmlLabels": false, "curve": "basis" } } }%%
 flowchart TB
-  commands["db::commands"]
-  commands --> state["db::state::DbState"]
-  state --> crypto["db::crypto"]
-  state --> storage["db::storage"]
+  commands["db_vault::commands"]
+  commands --> state["db_vault::state::DbState"]
+  state --> crypto["db_vault::crypto"]
+  state --> storage["db_vault::storage"]
   storage --> sqlcipher["rusqlite + SQLCipher"]
   storage --> headerFile["key.header.json"]
   sqlcipher --> sqliteFile["data.sqlite"]
 ```
 
-1. **命令层** [`db/commands.rs`](../src-tauri/src/db/commands.rs) 把 IPC 转成 `DbState` 方法。
-2. **会话层** [`db/state.rs`](../src-tauri/src/db/state.rs) 做密码规则、是否已建库、是否已解锁，并持有解开后的连接。
-3. **文件层** [`db/storage.rs`](../src-tauri/src/db/storage.rs) 建目录、喂 `PRAGMA key`、建探针表、写密钥头。
-4. **加密层** [`db/crypto/`](../src-tauri/src/db/crypto) 生成 DEK、派生 KEK、包装和解开。
+1. **命令层** [`db_vault/commands.rs`](../src-tauri/src/db_vault/commands.rs) 把 IPC 转成 `DbState` 方法。
+2. **会话层** [`db_vault/state.rs`](../src-tauri/src/db_vault/state.rs) 做密码规则、是否已建库、是否已解锁，并持有解开后的连接。
+3. **文件层** [`db_vault/storage.rs`](../src-tauri/src/db_vault/storage.rs) 建目录、喂 `PRAGMA key`、建探针表、写密钥头。
+4. **加密层** [`db_vault/crypto/`](../src-tauri/src/db_vault/crypto) 生成 DEK、派生 KEK、包装和解开。
 
 业务表从会话层进去，不从命令层直接拿 `Connection`。入口是 `DbState::with_conn`。
 
-建库和解锁成功后，[`db/migrate.rs`](../src-tauri/src/db/migrate.rs) 会按文件名顺序执行 [`src-tauri/migrations`](../src-tauri/migrations) 里的 SQLite 脚本。已执行的版本记在 `schema_migrations`，同一版本不会再跑。已落地的脚本不要改，以后改表只追加新文件。
-
-云端 PostgreSQL 契约在 [`docs/migrations`](../docs/migrations)。桌面端不执行这些脚本。两边表名和列名对齐，只换引擎类型。
+建库和解锁成功后，[`db_vault/migrate.rs`](../src-tauri/src/db_vault/migrate.rs) 会按文件名顺序执行 [`src-tauri/migrations`](../src-tauri/migrations) 里的 SQLite 脚本。已执行的版本记在 `schema_migrations`，同一版本不会再跑。已落地的脚本不要改，以后改表只追加新文件。

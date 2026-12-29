@@ -1,5 +1,3 @@
-import { call } from './invoke';
-
 /**
  * 计划状态。
  *
@@ -19,6 +17,14 @@ export type PlanStep = {
   done: boolean;
   /** 在该计划步骤中的顺序，从 0 起。 */
   sort: number;
+};
+
+/** 写入步骤。保存时整份替换，顺序按数组位置。 */
+export type PlanStepInput = {
+  /** 步骤标题。去掉首尾空白后不能为空。 */
+  title: string;
+  /** 是否已完成。 */
+  done: boolean;
 };
 
 /** 重复规则。只存规则，不生成实例。 */
@@ -42,6 +48,25 @@ export type PlanRepeat = {
   untilAt: number | null;
 };
 
+/** 写入重复规则。保存时整份替换。 */
+export type PlanRepeatInput = {
+  /**
+   * 重复种类。
+   *
+   * - `daily`: 每天
+   * - `weekly`: 每周
+   * - `monthly`: 每月
+   * - `yearly`: 每年
+   */
+  kind: string;
+  /** 每隔多少个周期重复一次，至少为 1。省略时为 1。 */
+  interval?: number;
+  /** 每周重复时的星期，逗号分隔，例如 `1,3`。 */
+  weekdays?: string;
+  /** 重复截止时间，Unix 毫秒。空表示不截止。 */
+  untilAt?: number | null;
+};
+
 /** 一条提醒。本期只落库，不发系统通知。 */
 export type PlanReminder = {
   /** 提醒 id。 */
@@ -56,6 +81,14 @@ export type PlanReminder = {
   triggeredAt: number | null;
   /** 创建时间，Unix 毫秒。 */
   createdAt: number;
+};
+
+/** 写入提醒。保存时整份替换。 */
+export type PlanReminderInput = {
+  /** 提醒时间，Unix 毫秒。 */
+  remindAt: number;
+  /** 提醒备注。 */
+  note?: string;
 };
 
 /** 计划上的一条评论。 */
@@ -198,6 +231,18 @@ export type PlanInput = {
   timeZone?: string;
   /** 扩展字段。有值时必须是 JSON 对象。 */
   extra?: Record<string, unknown> | null;
+  /** 步骤。保存时整份替换，顺序按数组位置。 */
+  steps?: PlanStepInput[];
+  /** 成员 id。 */
+  memberIds?: string[];
+  /** 标签 id。 */
+  tagIds?: string[];
+  /** 地点 id。 */
+  placeIds?: string[];
+  /** 重复规则。 */
+  repeat?: PlanRepeatInput | null;
+  /** 提醒。保存时整份替换。 */
+  reminders?: PlanReminderInput[];
 };
 
 /**
@@ -238,6 +283,18 @@ export type PlanPatch = {
   timeZone?: string;
   /** 扩展字段。有值时必须是 JSON 对象。 */
   extra?: Record<string, unknown>;
+  /** 步骤。传入时整份替换，顺序按数组位置。 */
+  steps?: PlanStepInput[];
+  /** 成员 id。传入时整份替换。 */
+  memberIds?: string[];
+  /** 标签 id。传入时整份替换。 */
+  tagIds?: string[];
+  /** 地点 id。传入时整份替换。 */
+  placeIds?: string[];
+  /** 重复规则。传入时整份替换。 */
+  repeat?: PlanRepeatInput;
+  /** 提醒。传入时整份替换。 */
+  reminders?: PlanReminderInput[];
   /** 清掉安排时间。 */
   clearScheduledAt?: boolean;
   /** 清掉截止时间。 */
@@ -268,73 +325,24 @@ export type PlanGroup = {
   updatedAt: number;
 };
 
-/**
- * 列出未删除的计划。不传条件时返回全部。
- *
- * @param [query] 时间范围和清单。省略时列出全部。
- * @returns 计划列表。每条不带评论。
- */
-export function listPlans(query?: PlanQuery) {
-  return call<Plan[]>('plan_list', { query: query ?? null });
-}
+/** 新建清单。省略的字段用默认值。 */
+export type PlanGroupInput = {
+  /** 名称。去掉首尾空白后不能为空。未删除的名称不能重复。 */
+  name: string;
+  /** 颜色。 */
+  color?: string;
+  /** 是否系统清单。 */
+  system?: boolean;
+  /** 排序。 */
+  sort?: number;
+};
 
-/**
- * 读取一条计划，带评论。
- *
- * @param id 计划 id。
- * @returns 计划详情。
- */
-export function getPlan(id: string) {
-  return call<Plan>('plan_get', { id });
-}
-
-/**
- * 新建计划。标题去掉首尾空白后不能为空。
- *
- * @param input 计划内容。
- * @returns 新建后的计划。
- */
-export function createPlan(input: PlanInput) {
-  return call<Plan>('plan_create', { input });
-}
-
-/**
- * 更新计划。没传的字段保持原值。
- *
- * @param id 计划 id。
- * @param patch 要改的字段。
- * @returns 更新后的计划。
- */
-export function updatePlan(id: string, patch: PlanPatch) {
-  return call<Plan>('plan_update', { id, patch });
-}
-
-/**
- * 把计划标成已完成，并记下完成时间。
- *
- * @param id 计划 id。
- * @param [result] 完成结果。省略时为空字符串。
- * @returns 完成后的计划。
- */
-export function completePlan(id: string, result = '') {
-  return call<Plan>('plan_complete', { id, result });
-}
-
-/**
- * 软删计划，并清掉步骤、重复、提醒、评论和共用引用。子计划的父引用会置空。
- *
- * @param id 计划 id。
- * @returns 删除完成。
- */
-export function deletePlan(id: string) {
-  return call<void>('plan_delete', { id });
-}
-
-/**
- * 列出未删除的清单。
- *
- * @returns 清单列表。
- */
-export function listPlanGroups() {
-  return call<PlanGroup[]>('plan_group_list');
-}
+/** 更新清单。没传的字段保持原值。 */
+export type PlanGroupPatch = {
+  /** 名称。 */
+  name?: string;
+  /** 颜色。 */
+  color?: string;
+  /** 排序。 */
+  sort?: number;
+};

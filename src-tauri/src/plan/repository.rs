@@ -105,6 +105,20 @@ fn map_plan(row: &rusqlite::Row<'_>) -> rusqlite::Result<Plan> {
 }
 
 /// 未删除的计划是否存在。数据库错误收成计划错误。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+///
+/// # Returns
+///
+/// * `bool` - 是否存在
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 pub(super) fn exists(conn: &Connection, id: &str) -> Result<bool, PlanError> {
   let found: Option<i64> = conn
     .query_row("SELECT 1 FROM plan WHERE id = ?1 AND deleted_at IS NULL", [id], |row| {
@@ -285,6 +299,10 @@ pub(super) fn create(conn: &Connection, input: &PlanInput) -> Result<Plan, PlanE
 /// * `Plan` - 计划详情
 /// * `PlanError` - 读取失败
 ///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NotFound` - 计划不存在
 pub(super) fn update(conn: &Connection, id: &str, patch: &PlanPatch) -> Result<Plan, PlanError> {
   let current = get_plan(conn, id)?;
   let now = now_unix_ms();
@@ -364,6 +382,24 @@ pub(super) fn update(conn: &Connection, id: &str, patch: &PlanPatch) -> Result<P
 }
 
 /// 写入完成状态、结果和完成时间。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+/// * `status` - 完成状态
+/// * `result` - 完成结果
+/// * `now` - 完成时间
+///
+/// # Returns
+///
+/// * `Plan` - 计划详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NotFound` - 计划不存在
 pub(super) fn complete(conn: &Connection, id: &str, status: &str, result: &str, now: i64) -> Result<Plan, PlanError> {
   let n = conn
     .execute(
@@ -693,6 +729,25 @@ pub(super) fn comment_delete(conn: &Connection, id: &str) -> Result<(), PlanErro
 }
 
 /// 按 id、时间范围和清单查出计划，并填上步骤、重复、提醒和共用引用。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+/// * `from` - 开始时间
+/// * `to` - 结束时间
+/// * `group_id` - 清单 id
+///
+/// # Returns
+///
+/// * `Vec<Plan>` - 计划列表
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::NotFound` - 计划不存在
+/// * `PlanError::GroupNotFound` - 清单不存在
 fn query(
   conn: &Connection,
   id: Option<&str>,
@@ -720,6 +775,19 @@ fn query(
 }
 
 /// 填上步骤、重复、提醒、标签、成员、地点和附件。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan` - 计划
+///
+/// # Returns
+///
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 fn fill_related(conn: &Connection, plan: &mut Plan) -> Result<(), PlanError> {
   if let Some(extra) = &plan.extra {
     if !extra.is_object() {
@@ -736,6 +804,21 @@ fn fill_related(conn: &Connection, plan: &mut Plan) -> Result<(), PlanError> {
   Ok(())
 }
 
+/// 按计划 id 查出步骤。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+///
+/// # Returns
+///
+/// * `Vec<PlanStep>` - 步骤列表
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 fn steps_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanStep>, PlanError> {
   let mut stmt = conn
     .prepare("SELECT id, title, done, sort FROM plan_step WHERE plan_id = ?1 ORDER BY sort")
@@ -748,6 +831,21 @@ fn steps_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanStep>, PlanErro
   rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan steps", err))
 }
 
+/// 按计划 id 查出重复规则。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+///
+/// # Returns
+///
+/// * `Option<PlanRepeat>` - 重复规则
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 fn repeat_for(conn: &Connection, plan_id: &str) -> Result<Option<PlanRepeat>, PlanError> {
   conn
     .query_row(
@@ -767,6 +865,21 @@ fn repeat_for(conn: &Connection, plan_id: &str) -> Result<Option<PlanRepeat>, Pl
     .map_err(|err| PlanError::internal("plan repeat", err))
 }
 
+/// 按计划 id 查出提醒。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+///
+/// # Returns
+///
+/// * `Vec<PlanReminder>` - 提醒列表
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 fn reminders_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanReminder>, PlanError> {
   let mut stmt = conn
     .prepare(
@@ -789,6 +902,21 @@ fn reminders_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanReminder>, 
   rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan reminders", err))
 }
 
+/// 按计划 id 查出评论。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+///
+/// # Returns
+///
+/// * `Vec<PlanComment>` - 评论列表
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 fn comments_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanComment>, PlanError> {
   let mut stmt = conn
     .prepare("SELECT id, body, created_at, updated_at FROM plan_comment WHERE plan_id = ?1 ORDER BY created_at")
@@ -801,6 +929,22 @@ fn comments_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanComment>, Pl
   rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan comments", err))
 }
 
+/// 按评论 id 查出评论。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 评论 id
+///
+/// # Returns
+///
+/// * `PlanComment` - 评论详情
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::CommentNotFound` - 评论不存在
 fn comment_get(conn: &Connection, id: &str) -> Result<PlanComment, PlanError> {
   conn
     .query_row(
@@ -814,6 +958,21 @@ fn comment_get(conn: &Connection, id: &str) -> Result<PlanComment, PlanError> {
     })
 }
 
+/// 按计划 id 查出附件。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+///
+/// # Returns
+///
+/// * `Vec<PlanUpload>` - 附件列表
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 fn uploads_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanUpload>, PlanError> {
   let mut stmt = conn
     .prepare("SELECT id, kind, name, mime, size, sort FROM upload WHERE owner = ?1 AND owner_id = ?2 ORDER BY sort")
@@ -833,6 +992,23 @@ fn uploads_for(conn: &Connection, plan_id: &str) -> Result<Vec<PlanUpload>, Plan
   rows.collect::<Result<Vec<_>, _>>().map_err(|err| PlanError::internal("plan uploads", err))
 }
 
+/// 按引用表和计划 id 查出引用 id 列表。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `table` - 引用表
+/// * `column` - 引用列
+/// * `owner_id` - 计划 id
+///
+/// # Returns
+///
+/// * `Vec<String>` - 引用 id 列表
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 fn ref_ids(conn: &Connection, table: &str, column: &str, owner_id: &str) -> Result<Vec<String>, PlanError> {
   let sql = format!("SELECT {column} FROM {table} WHERE owner = ?1 AND owner_id = ?2");
   let mut stmt = conn.prepare(&sql).map_err(|err| PlanError::internal("plan refs", err))?;
@@ -842,6 +1018,22 @@ fn ref_ids(conn: &Connection, table: &str, column: &str, owner_id: &str) -> Resu
 }
 
 /// 用新步骤整份替换旧步骤。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+/// * `steps` - 步骤列表
+///
+/// # Returns
+///
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::StepInvalid` - 步骤不正确
+/// * `PlanError::StepNotFound` - 步骤不存在
 fn replace_steps(conn: &Connection, plan_id: &str, steps: &[PlanStepInput]) -> Result<(), PlanError> {
   conn
     .execute("DELETE FROM plan_step WHERE plan_id = ?1", [plan_id])
@@ -858,6 +1050,23 @@ fn replace_steps(conn: &Connection, plan_id: &str, steps: &[PlanStepInput]) -> R
 }
 
 /// 用新提醒整份替换旧提醒。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+/// * `reminders` - 提醒列表
+/// * `now` - 提醒时间
+///
+/// # Returns
+///
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::ReminderInvalid` - 提醒不正确
+/// * `PlanError::ReminderNotFound` - 提醒不存在
 fn replace_reminders(
   conn: &Connection,
   plan_id: &str,
@@ -880,6 +1089,23 @@ fn replace_reminders(
 }
 
 /// 用新规则替换重复。没有规则时只删掉旧规则。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `plan_id` - 计划 id
+/// * `repeat` - 重复规则
+/// * `now` - 重复时间
+///
+/// # Returns
+///
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::RepeatInvalid` - 重复规则不正确
+/// * `PlanError::RepeatNotFound` - 重复规则不存在
 fn replace_repeat(
   conn: &Connection,
   plan_id: &str,
@@ -902,6 +1128,23 @@ fn replace_repeat(
 }
 
 /// 按传来的 id 列表替换成员、标签、地点引用。没传的种类保持原样。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+/// * `member_ids` - 成员 id 列表
+/// * `tag_ids` - 标签 id 列表
+/// * `place_ids` - 地点 id 列表
+///
+/// # Returns
+///
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::ReferencedMissing` - 引用不存在
 fn replace_refs(
   conn: &Connection,
   id: &str,
@@ -922,6 +1165,24 @@ fn replace_refs(
 }
 
 /// 替换一种共用引用。目标行必须仍存在且未删除。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `table` - 引用表
+/// * `column` - 引用列
+/// * `source` - 源表
+/// * `owner_id` - 计划 id
+/// * `ids` - 引用 id 列表
+///
+/// # Returns
+///
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
+/// * `PlanError::ReferencedMissing` - 引用不存在
 fn replace_ref(
   conn: &Connection,
   table: &str,
@@ -948,6 +1209,19 @@ fn replace_ref(
 }
 
 /// 清掉计划上的成员、标签、地点引用和附件。
+///
+/// # Arguments
+///
+/// * `conn` - 数据库连接
+/// * `id` - 计划 id
+///
+/// # Returns
+///
+/// * `PlanError` - 读取失败
+///
+/// # Errors
+///
+/// * `PlanError::Internal` - 内部错误
 fn clear_refs(conn: &Connection, id: &str) -> Result<(), PlanError> {
   conn
     .execute("DELETE FROM member_ref WHERE owner = ?1 AND owner_id = ?2", params![OWNER, id])
